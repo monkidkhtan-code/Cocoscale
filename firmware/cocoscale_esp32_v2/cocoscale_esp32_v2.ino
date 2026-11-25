@@ -1027,7 +1027,7 @@ void setupWiFiMulti(int maxAttempts, bool enableMdns = true) {
     } else {
       rtcWifiMagic = 0;
       WiFi.disconnect(true);
-      WiFi.config(0U, 0U, 0U);
+      WiFi.config(IPAddress((uint32_t)0), IPAddress((uint32_t)0), IPAddress((uint32_t)0));
     }
   }
 
