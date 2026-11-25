@@ -1,5 +1,5 @@
 /**
- * KH COCOSCALE — ESP32 FIRMWARE v2.17 (ALWAYS-ON 8.8.8.8 DNS + ZERO-DRIFT NTP + FRESH TLS)
+ * KH COCOSCALE — ESP32 FIRMWARE v2.18 (RTC FAST-WIFI + PRE-WIFI HX711 + ZERO-WASTE DEEP SLEEP)
  * -------------------------------------------------------------------------------------------
  * Board: DOIT ESP32 DEVKIT V1 / ESP32-30P-CP2102-C (Arduino IDE 2.3.x)
  *
@@ -41,7 +41,7 @@
 // --- Station Identity (Change to "Plot2" / "Plot3" for Scales #2 & #3) ---
 const char* PLOT_ID    = "Plot1";
 const char* MDNS_HOST  = "cocoscale-plot1"; // Reachable at http://cocoscale-plot1.local/cmd
-const char* FW_VERSION = "2.17";
+const char* FW_VERSION = "2.18";
 
 // --- Fast Realtime Command Bridge (Firebase RTDB Singapore — ~80ms latency) ---
 const char* firebaseBaseUrl = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/cocoscale_devices";
@@ -81,6 +81,17 @@ const unsigned long WIFI_CHECK_MS          = 30000UL;
 const unsigned long BTN_WAKE_VIEW_MS       = 45000UL; // Light LCD 45s on physical BOOT button press
 const unsigned long SYNC_FLASH_MS          = 8000UL;  // Light LCD 8s in "flash" mode
 const unsigned long TARE_HOLD_MS           = 3000UL;  // Hold BOOT button 3s to zero empty scale
+
+// --- RTC Memory Cache (Survives esp_deep_sleep_start() for ~0.35s Fast-WiFi Resume) ---
+RTC_DATA_ATTR uint32_t rtcWifiMagic    = 0;
+RTC_DATA_ATTR uint8_t  rtcWifiApIdx    = 0;
+RTC_DATA_ATTR int32_t  rtcWifiChannel  = 0;
+RTC_DATA_ATTR uint8_t  rtcWifiBssid[6] = {0};
+RTC_DATA_ATTR uint32_t rtcIpAddr       = 0;
+RTC_DATA_ATTR uint32_t rtcGwAddr       = 0;
+RTC_DATA_ATTR uint32_t rtcSnAddr       = 0;
+RTC_DATA_ATTR uint32_t rtcWakeCount    = 0;
+const uint32_t RTC_WIFI_MAGIC_VALID    = 0xC0C0218FUL;
 
 // --- Hardware & OS Objects ---
 WiFiMulti wifiMulti;
@@ -246,16 +257,16 @@ void syncNtpClockIfNeeded() {
   tzset();
   if (WiFi.status() != WL_CONNECTED) return;
 
-  // Always trigger SNTP refresh on every wake to cancel ESP32 150kHz RC RTC drift (~11s/10min)
-  configTime(8 * 3600, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
-  if (time(nullptr) < 1700000000UL) {
-    unsigned long t0 = millis();
-    while (time(nullptr) < 1700000000UL && (millis() - t0 < 3500UL)) {
-      delay(40);
+  bool clockValid = (time(nullptr) >= 1700000000UL);
+  // Re-sync SNTP on cold boot or every 6th wake (~hourly); runs in background during HTTPS calls (0ms extra delay)
+  if (!clockValid || (rtcWakeCount % 6 == 0)) {
+    configTime(8 * 3600, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
+    if (!clockValid) {
+      unsigned long t0 = millis();
+      while (time(nullptr) < 1700000000UL && (millis() - t0 < 2500UL)) {
+        delay(30);
+      }
     }
-  } else {
-    // Brief wait so background SNTP packet arrives before deep sleep calculation
-    delay(250);
   }
   time_t nowSec = time(nullptr);
   if (nowSec >= 1700000000UL) {
@@ -509,7 +520,7 @@ void enterUltraHardwareDeepSleep() {
   gpio_hold_en((gpio_num_t)ONBOARD_BLUE_LED);
   gpio_deep_sleep_hold_en();
 
-  WiFi.disconnect(true);
+  WiFi.disconnect(false);
   WiFi.mode(WIFI_OFF);
   esp_wifi_stop();
   btStop();
@@ -995,18 +1006,41 @@ void cloudWorkerTask(void* parameter) {
 // ============================================================================
 // Wi-Fi Setup (With Power-Saving TX & Modem-Sleep Optimization)
 // ============================================================================
-void setupWiFiMulti(int maxAttempts) {
+void setupWiFiMulti(int maxAttempts, bool enableMdns = true) {
+  const char* ssids[2] = {"khtan_2.4G", "KHAGRIFARM_2.4"};
+  const char* passes[2] = {"123123123tan", "123123farm"};
+
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(true);
-  wifiMulti.addAP("khtan_2.4G", "123123123tan");
-  wifiMulti.addAP("KHAGRIFARM_2.4", "123123farm");
 
-  Serial.print("Connecting Wi-Fi");
-  int attempts = 0;
-  while (wifiMulti.run() != WL_CONNECTED && attempts < maxAttempts) {
-    delay(350);
-    Serial.print(".");
-    attempts++;
+  bool fastConnected = false;
+  if (rtcWifiMagic == RTC_WIFI_MAGIC_VALID && rtcIpAddr != 0 && rtcWifiApIdx < 2) {
+    WiFi.config(IPAddress(rtcIpAddr), IPAddress(rtcGwAddr), IPAddress(rtcSnAddr), IPAddress(8, 8, 8, 8), IPAddress(1, 1, 1, 1));
+    WiFi.begin(ssids[rtcWifiApIdx], passes[rtcWifiApIdx], rtcWifiChannel, rtcWifiBssid, true);
+    unsigned long t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && (millis() - t0 < 2500UL)) {
+      delay(30);
+    }
+    if (WiFi.status() == WL_CONNECTED) {
+      fastConnected = true;
+      Serial.printf("[WiFi] Fast RTC resume in %lu ms\n", millis() - t0);
+    } else {
+      rtcWifiMagic = 0;
+      WiFi.disconnect(true);
+      WiFi.config(0U, 0U, 0U);
+    }
+  }
+
+  if (!fastConnected) {
+    wifiMulti.addAP(ssids[0], passes[0]);
+    wifiMulti.addAP(ssids[1], passes[1]);
+    Serial.print("Connecting Wi-Fi");
+    int attempts = 0;
+    while (wifiMulti.run() != WL_CONNECTED && attempts < maxAttempts) {
+      delay(350);
+      Serial.print(".");
+      attempts++;
+    }
   }
 
   if (WiFi.status() == WL_CONNECTED) {
@@ -1017,15 +1051,27 @@ void setupWiFiMulti(int maxAttempts) {
     esp_wifi_set_ps((cfgPowerMode == "always_on") ? WIFI_PS_MIN_MODEM : WIFI_PS_MAX_MODEM);
     maxModemSleepSet = (cfgPowerMode != "always_on");
 
+    // Cache BSSID, channel & IP into RTC memory for next deep-sleep fast resume
+    String curSsid = WiFi.SSID();
+    rtcWifiApIdx = (curSsid == ssids[1]) ? 1 : 0;
+    rtcWifiChannel = WiFi.channel();
+    uint8_t* bssid = WiFi.BSSID();
+    if (bssid) memcpy(rtcWifiBssid, bssid, 6);
+    rtcIpAddr = (uint32_t)WiFi.localIP();
+    rtcGwAddr = (uint32_t)WiFi.gatewayIP();
+    rtcSnAddr = (uint32_t)WiFi.subnetMask();
+    rtcWifiMagic = RTC_WIFI_MAGIC_VALID;
+
     Serial.print("\nWi-Fi Connected: ");
-    Serial.print(WiFi.SSID());
+    Serial.print(curSsid);
     Serial.print(" | IP: ");
     Serial.print(WiFi.localIP());
     Serial.printf(" | RSSI: %d dBm\n", WiFi.RSSI());
-    // Always use reliable 8.8.8.8 / 1.1.1.1 DNS so script.google.com, script.googleusercontent.com (302 hop), & NTP never hit router 0.0.0.0 DNS bugs
-    WiFi.config(WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(), IPAddress(8, 8, 8, 8), IPAddress(1, 1, 1, 1));
-    delay(80);
-    if (MDNS.begin(MDNS_HOST)) {
+    if (!fastConnected) {
+      // Always use reliable 8.8.8.8 / 1.1.1.1 DNS so script.google.com, script.googleusercontent.com (302 hop), & NTP never hit router 0.0.0.0 DNS bugs
+      WiFi.config(WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(), IPAddress(8, 8, 8, 8), IPAddress(1, 1, 1, 1));
+    }
+    if (enableMdns && MDNS.begin(MDNS_HOST)) {
       Serial.printf("[mDNS] http://%s.local/cmd active\n", MDNS_HOST);
     }
   } else {
@@ -1118,16 +1164,17 @@ void setup() {
   readBatteryVoltageAndPct();
 
   Serial.begin(115200);
-  delay(80);
-
   loadSavedPreferences();
   esp_sleep_wakeup_cause_t wakeCause = esp_sleep_get_wakeup_cause();
   bool silentTimerWake = (wakeCause == ESP_SLEEP_WAKEUP_TIMER) && (cfgPowerMode == "deep_sleep");
+  rtcWakeCount++;
 
   if (silentTimerWake) {
     // Run unattended deep-sleep timer wakes at 80 MHz to cut CPU active current by ~40mA
     setCpuFrequencyMhz(80);
     lowCpuClockActive = true;
+  } else {
+    delay(60);
   }
 
   Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
@@ -1150,43 +1197,72 @@ void setup() {
     lcdDisplayActive = true;
     lcdBacklightActive = true;
     lcd.setCursor(0, 0);
-    lcd.print("KH CocoScale2.17");
+    lcd.print("KH CocoScale2.18");
     lcd.setCursor(0, 1);
     lcd.print("Connecting WiFi ");
   }
 
   scale.begin(LOADCELL_DOUT_PIN, LOADCELL_SCK_PIN);
-  // Keep HX711 powered down during Wi-Fi connect & Firebase sync to save ~18mA during RF TX
-  scale.power_down();
-  hx711PoweredUp = false;
+  float initialWeight = 0.0f;
+  bool preReadDone = false;
 
-  setupWiFiMulti(18);
+  if (silentTimerWake) {
+    // Read HX711 BEFORE turning on Wi-Fi radio (~22 mA vs ~110 mA, and zero RF noise on load cell)
+    scale.power_up();
+    hx711PoweredUp = true;
+    unsigned long hxWait = millis();
+    while (!scale.is_ready() && (millis() - hxWait < 1100)) {
+      delay(15);
+    }
+    restoreOrInitScaleTare();
+    initialWeight = readStabilizedWeightKg(7);
+    preReadDone = true;
+    scale.power_down();
+    hx711PoweredUp = false;
+  } else {
+    // Keep HX711 powered down during Wi-Fi connect & Firebase sync to save ~18mA during RF TX
+    scale.power_down();
+    hx711PoweredUp = false;
+  }
+
+  setupWiFiMulti(18, !silentTimerWake);
   syncNtpClockIfNeeded();
-  setupLocalHttpServer();
+  if (!silentTimerWake) {
+    setupLocalHttpServer();
+  }
 
   // Pull latest Firebase config immediately on boot & ACK
   syncFirebaseDeviceNode(true);
+  bool needScaleReRead = !preReadDone || pendingCalFactorApply || (pendingRemoteTareId != 0);
   if (pendingConfigApply) {
     pendingConfigApply = false;
     saveConfigPreferences();
   }
 
-  // Wake HX711 briefly (~1.1s) just to take the stabilized weight reading, then power down immediately
-  scale.power_up();
-  hx711PoweredUp = true;
-  unsigned long hxWait = millis();
-  while (!scale.is_ready() && (millis() - hxWait < 1200)) {
-    delay(20);
+  if (needScaleReRead) {
+    scale.power_up();
+    hx711PoweredUp = true;
+    unsigned long hxWait = millis();
+    while (!scale.is_ready() && (millis() - hxWait < 1200)) {
+      delay(15);
+    }
+    restoreOrInitScaleTare();
+    if (pendingCalFactorApply) {
+      pendingCalFactorApply = false;
+      scale.set_scale(cfgCalFactor);
+    }
+    if (pendingRemoteTareId != 0) {
+      lastAckTareId = pendingRemoteTareId;
+      pendingRemoteTareId = 0;
+      performIntentionalTare("Remote Boot Command");
+    }
+    initialWeight = readStabilizedWeightKg(silentTimerWake ? 7 : 11);
+    if (cfgPowerMode != "always_on") {
+      scale.power_down();
+      hx711PoweredUp = false;
+    }
   }
-  restoreOrInitScaleTare();
-
-  float initialWeight = readStabilizedWeightKg(11);
   Serial.printf("[BOOT] Stabilized Weight: %.3f kg\n", initialWeight);
-
-  if (cfgPowerMode != "always_on") {
-    scale.power_down();
-    hx711PoweredUp = false;
-  }
 
   if (!silentTimerWake) {
     lcd.clear();
