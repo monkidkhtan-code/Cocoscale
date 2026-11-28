@@ -48,7 +48,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.75").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.76").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2233,31 +2233,61 @@ class CocoScaleApp {
           const px2 = x.getPixelForValue(visTo);
           const w = Math.max(2, px2 - px1);
           const h = chartArea.bottom - chartArea.top;
-          const alpha = b.peakPct >= 75 ? 0.17 : (b.peakPct >= 25 ? 0.11 : 0.06);
-          c.fillStyle = `rgba(56, 189, 248, ${alpha})`;
+
+          // MSN-style vertical gradient rain band (stronger cool blue at top -> subtle fade at bottom)
+          const topAlpha = b.peakPct >= 75 ? 0.24 : (b.peakPct >= 25 ? 0.17 : 0.10);
+          const midAlpha = b.peakPct >= 75 ? 0.11 : (b.peakPct >= 25 ? 0.07 : 0.04);
+          const bandGrad = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+          bandGrad.addColorStop(0, `rgba(78, 168, 238, ${topAlpha})`);
+          bandGrad.addColorStop(0.65, `rgba(56, 189, 248, ${midAlpha})`);
+          bandGrad.addColorStop(1, "rgba(56, 189, 248, 0.02)");
+          c.fillStyle = bandGrad;
           c.fillRect(px1, chartArea.top, w, h);
 
-          // Tiny deterministic falling rain dots/micro-droplets across the band
-          const spacingX = b.peakPct >= 75 ? 11 : (b.peakPct >= 25 ? 15 : 22);
-          const spacingY = b.peakPct >= 75 ? 16 : (b.peakPct >= 25 ? 22 : 30);
-          c.fillStyle = b.peakPct >= 75 ? "rgba(125, 211, 252, 0.45)" : (b.peakPct >= 25 ? "rgba(125, 211, 252, 0.35)" : "rgba(125, 211, 252, 0.25)");
-          for (let rx = px1 + 4; rx < px1 + w - 2; rx += spacingX) {
-            for (let ry = chartArea.top + 32; ry < chartArea.bottom - 6; ry += spacingY) {
-              const hash = Math.abs(Math.sin(rx * 12.9898 + ry * 78.233) * 43758.5453) % 1;
-              const jx = rx + (hash - 0.5) * 6;
-              const jy = ry + (((hash * 13) % 1) - 0.5) * 8;
-              if (jx >= px1 + 1 && jx <= px1 + w - 1 && jy >= chartArea.top + 28 && jy <= chartArea.bottom - 3) {
+          // MSN-style vertical tapered raindrop streaks + tiny splash ripples
+          const colStep = b.peakPct >= 75 ? 24 : (b.peakPct >= 25 ? 32 : 44);
+          const rowStep = b.peakPct >= 75 ? 38 : (b.peakPct >= 25 ? 50 : 66);
+          for (let rx = px1 + 10; rx < px1 + w - 4; rx += colStep) {
+            for (let ry = chartArea.top + 34; ry < chartArea.bottom - 14; ry += rowStep) {
+              const h1 = Math.abs(Math.sin(rx * 12.9898 + ry * 78.233) * 43758.5453) % 1;
+              const h2 = Math.abs(Math.sin(rx * 39.346 + ry * 11.135) * 24634.6345) % 1;
+              const sx = rx + (h1 - 0.5) * (colStep * 0.55);
+              const sy = ry + (h2 - 0.5) * (rowStep * 0.55);
+              if (sx < px1 + 4 || sx > px1 + w - 4 || sy < chartArea.top + 30 || sy > chartArea.bottom - 12) continue;
+
+              const streakLen = 8 + h1 * 14;
+              const sGrad = c.createLinearGradient(0, sy - streakLen, 0, sy);
+              sGrad.addColorStop(0, "rgba(186, 230, 253, 0.0)");
+              sGrad.addColorStop(1, b.peakPct >= 75 ? "rgba(224, 242, 254, 0.72)" : "rgba(186, 230, 253, 0.55)");
+              c.strokeStyle = sGrad;
+              c.lineWidth = h2 > 0.65 ? 1.4 : 1.0;
+              c.beginPath();
+              c.moveTo(sx, sy - streakLen);
+              c.lineTo(sx, sy);
+              c.stroke();
+
+              // Occasional subtle splash crown/ripple like MSN Weather
+              if (h2 > 0.72) {
+                c.strokeStyle = "rgba(186, 230, 253, 0.42)";
+                c.lineWidth = 0.9;
                 c.beginPath();
-                c.arc(jx, jy, b.peakPct >= 75 ? 1.25 : 1.0, 0, Math.PI * 2);
-                c.fill();
+                c.moveTo(sx - 4.5, sy + 1.5);
+                c.lineTo(sx + 4.5, sy + 1.5);
+                c.moveTo(sx - 1.5, sy - 0.5);
+                c.lineTo(sx - 3.5, sy - 3);
+                c.moveTo(sx, sy - 0.5);
+                c.lineTo(sx, sy - 3.5);
+                c.moveTo(sx + 1.5, sy - 0.5);
+                c.lineTo(sx + 3.5, sy - 3);
+                c.stroke();
               }
             }
           }
 
-          if (w >= 32) {
+          if (w >= 36) {
             c.font = "600 9px 'JetBrains Mono', monospace";
-            c.fillStyle = "rgba(125, 211, 252, 0.85)";
-            c.fillText(`🌧 ${Math.round(b.peakPct)}%`, px1 + 4, chartArea.top + 26);
+            c.fillStyle = "rgba(186, 230, 253, 0.88)";
+            c.fillText(`🌧 ${Math.round(b.peakPct)}%`, px1 + 5, chartArea.top + 26);
           }
         }
         c.restore();
