@@ -50,7 +50,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.79").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.80").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -683,6 +683,30 @@ class CocoScaleApp {
 
   getSelectedStation() {
     return this.config.stations.find((s) => s.id === this.selectedStationId) || this.config.stations[0];
+  }
+
+  /**
+   * Classify genuine active rain vs Residual Wet / Drying / Dew (mirrors Farm Weather MH-RD logic).
+   */
+  isActiveRainAt(list, idx) {
+    if (!Array.isArray(list) || idx < 0 || idx >= list.length) return false;
+    const p = list[idx];
+    const rPct = Math.max(0, Math.min(100, Number(p?.rainPct ?? 0)));
+    if (!Number.isFinite(rPct) || rPct < 10) return false;
+    const recent = list.slice(Math.max(0, idx - 6), idx).map((x) => Number(x.rainPct)).filter((v) => Number.isFinite(v));
+    const prevRain = recent.length ? recent[recent.length - 1] : rPct;
+    const peakRain = recent.length ? Math.max(...recent, rPct) : rPct;
+    const isDrying = peakRain >= 25 && (peakRain - rPct) >= 8 && rPct > 5 && rPct <= 45;
+    const isEasing = rPct >= 25 && (prevRain - rPct) >= 6;
+    const justStarted = rPct >= 25 && prevRain <= 10;
+    const isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
+    const hr = new Date(p.ms).getHours();
+    const isNightOrHumid = (hr >= 19 || hr < 6) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
+    const wetWindow = list.slice(Math.max(0, idx - 24), idx + 1).filter((x) => x.ms >= p.ms - 60 * 60000 && Number(x.rainPct) >= 15);
+    const hasSustainedPlateau = wetWindow.length >= 2 && (p.ms - wetWindow[0].ms) >= 20 * 60000;
+    const noFreshSpike = (rPct - prevRain) < 4 && rPct <= peakRain + 1;
+    const isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && !justStarted && !isEasing && !isDrying && rPct >= 15 && rPct < 75;
+    return !isResidualWet && !isDrying && (rPct >= 25 || justStarted || isStarting);
   }
 
   getStationRainpoint(st) {
@@ -2189,27 +2213,6 @@ class CocoScaleApp {
       }
     };
 
-    // Classify genuine active rain vs Residual Wet / Drying / Dew (mirrors Farm Weather MH-RD logic)
-    const isActiveRainAt = (list, idx) => {
-      const p = list[idx];
-      const rPct = Math.max(0, Math.min(100, Number(p?.rainPct ?? 0)));
-      if (!Number.isFinite(rPct) || rPct < 10) return false;
-      const recent = list.slice(Math.max(0, idx - 6), idx).map((x) => Number(x.rainPct)).filter((v) => Number.isFinite(v));
-      const prevRain = recent.length ? recent[recent.length - 1] : rPct;
-      const peakRain = recent.length ? Math.max(...recent, rPct) : rPct;
-      const isDrying = peakRain >= 25 && (peakRain - rPct) >= 8 && rPct > 5 && rPct <= 45;
-      const isEasing = rPct >= 25 && (prevRain - rPct) >= 6;
-      const justStarted = rPct >= 25 && prevRain <= 10;
-      const isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
-      const hr = new Date(p.ms).getHours();
-      const isNightOrHumid = (hr >= 19 || hr < 6) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
-      const wetWindow = list.slice(Math.max(0, idx - 24), idx + 1).filter((x) => x.ms >= p.ms - 60 * 60000 && Number(x.rainPct) >= 15);
-      const hasSustainedPlateau = wetWindow.length >= 2 && (p.ms - wetWindow[0].ms) >= 20 * 60000;
-      const noFreshSpike = (rPct - prevRain) < 4 && rPct <= peakRain + 1;
-      const isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && !justStarted && !isEasing && !isDrying && rPct >= 15 && rPct < 75;
-      return !isResidualWet && !isDrying && (rPct >= 25 || justStarted || isStarting);
-    };
-
     const rainOverlayPlugin = {
       id: "rainBands",
       beforeDatasetsDraw: (chart) => {
@@ -2223,7 +2226,7 @@ class CocoScaleApp {
         for (let i = 0; i < rpFiltered.length; i++) {
           const p = rpFiltered[i];
           const pct = Number(p.rainPct);
-          if (!isActiveRainAt(rpFiltered, i)) {
+          if (!this.isActiveRainAt(rpFiltered, i)) {
             if (cur) { bands.push(cur); cur = null; }
             continue;
           }
@@ -2517,7 +2520,7 @@ class CocoScaleApp {
       }
     });
 
-    this.rainAnimHasBands = Boolean(this.showRainOverlay && rpFiltered.some((_, i) => isActiveRainAt(rpFiltered, i)));
+    this.rainAnimHasBands = Boolean(this.showRainOverlay && rpFiltered.some((_, i) => this.isActiveRainAt(rpFiltered, i)));
     this.bindChartTouchDismiss(ctx?.canvas);
     this.startRainAnimationLoop();
   }
@@ -2817,6 +2820,22 @@ class CocoScaleApp {
     const labels = [];
     const inVals = [];
     const outVals = [];
+    const rainHitFlags = [];
+
+    const rpSeries = this.getStationRainpoint(st)?.series || [];
+    const activeRainPts = [];
+    for (let i = 0; i < rpSeries.length; i++) {
+      if (this.isActiveRainAt(rpSeries, i)) {
+        activeRainPts.push({ ms: rpSeries[i].ms, dayKey: MoistureEngine.toLocalDayKey(rpSeries[i].ts), pct: Number(rpSeries[i].rainPct) || 0 });
+      }
+    }
+    const peakRainInWindow = (fromMs, toMs) => {
+      let peak = 0;
+      for (const rp of activeRainPts) {
+        if (rp.ms >= fromMs && rp.ms <= toMs) peak = Math.max(peak, rp.pct);
+      }
+      return peak;
+    };
 
     const now = new Date();
     const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
@@ -2862,6 +2881,9 @@ class CocoScaleApp {
         labels.push(`${h12}:${mm} ${ampm}`);
         inVals.push(slotIn[s]);
         outVals.push(slotOut[s]);
+        const sStart = dayStartMs + s * 30 * 60000 - 10 * 60000;
+        const sEnd = dayStartMs + (s + 1) * 30 * 60000 + 10 * 60000;
+        rainHitFlags.push(peakRainInWindow(sStart, sEnd));
       }
     } else if (this.wbChartMode === "hourly") {
       const dayStartMs = anchorDay.getTime();
@@ -2887,6 +2909,9 @@ class CocoScaleApp {
         labels.push(`${h12}:00 ${ampm}`);
         inVals.push(hourlyIn[h]);
         outVals.push(hourlyOut[h]);
+        const hStart = dayStartMs + h * 3600000 - 10 * 60000;
+        const hEnd = dayStartMs + (h + 1) * 3600000 + 10 * 60000;
+        rainHitFlags.push(peakRainInWindow(hStart, hEnd));
       }
     } else {
       const numDays = this.wbChartMode === "daily14" ? 14 : 7;
@@ -2915,10 +2940,15 @@ class CocoScaleApp {
         else if (dKg <= -0.005) bucket.outMl += Math.round(Math.abs(dKg) * 1000);
       }
 
-      for (const b of dayMap.values()) {
+      for (const [k, b] of dayMap.entries()) {
         labels.push(b.label);
         inVals.push(b.inMl);
         outVals.push(b.outMl);
+        let dayPeak = 0;
+        for (const rp of activeRainPts) {
+          if (rp.dayKey === k) dayPeak = Math.max(dayPeak, rp.pct);
+        }
+        rainHitFlags.push(dayPeak);
       }
     }
 
@@ -2960,18 +2990,44 @@ class CocoScaleApp {
       }
     };
 
+    const barRainMarkerPlugin = {
+      id: "barRainMarker",
+      afterDatasetsDraw(chart) {
+        const area = chart.chartArea;
+        const meta = chart.getDatasetMeta(0);
+        if (!area || !meta || !meta.data) return;
+        const { ctx: c } = chart;
+        c.save();
+        c.font = "11px sans-serif";
+        c.textAlign = "center";
+        c.textBaseline = "bottom";
+        for (let i = 0; i < meta.data.length; i++) {
+          if (!(rainHitFlags[i] > 0 && inVals[i] > 0)) continue;
+          const bar = meta.data[i];
+          if (!bar || !Number.isFinite(bar.x) || !Number.isFinite(bar.y)) continue;
+          const yPos = Math.max(area.top + 12, bar.y - 3);
+          c.fillText("🌧️", bar.x, yPos);
+        }
+        c.restore();
+      }
+    };
+
+    const inBgColors = inVals.map((v, i) => (rainHitFlags[i] > 0 && v > 0) ? "rgba(96, 165, 250, 0.88)" : "rgba(56, 189, 248, 0.72)");
+    const inBorderColors = inVals.map((v, i) => (rainHitFlags[i] > 0 && v > 0) ? "#93c5fd" : "#38bdf8");
+    const inBorderWidths = inVals.map((v, i) => (rainHitFlags[i] > 0 && v > 0) ? 2 : 1);
+
     this.waterBalanceChart = new Chart(ctx, {
       type: "bar",
-      plugins: [barCrosshairPlugin],
+      plugins: [barCrosshairPlugin, barRainMarkerPlugin],
       data: {
         labels,
         datasets: [
           {
-            label: "💧 Liquid In (mL)",
+            label: "💧 Liquid In (mL) · 🌧️ Rain-Affected",
             data: inVals,
-            backgroundColor: "rgba(56, 189, 248, 0.72)",
-            borderColor: "#38bdf8",
-            borderWidth: 1,
+            backgroundColor: inBgColors,
+            borderColor: inBorderColors,
+            borderWidth: inBorderWidths,
             borderRadius: 4
           },
           {
@@ -3009,7 +3065,12 @@ class CocoScaleApp {
                 const inV = items[0].parsed.y || 0;
                 const outV = items[1].parsed.y || 0;
                 const net = inV - outV;
-                return [` Net Balance: ${net >= 0 ? "+" : ""}${net.toLocaleString()} mL`];
+                const lines = [` Net Balance: ${net >= 0 ? "+" : ""}${net.toLocaleString()} mL`];
+                const idx = items[0].dataIndex;
+                if (rainHitFlags[idx] > 0 && inV > 0) {
+                  lines.push(` 🌧️ Rain-Affected (Peak ${Math.round(rainHitFlags[idx])}%)`);
+                }
+                return lines;
               }
             }
           }
