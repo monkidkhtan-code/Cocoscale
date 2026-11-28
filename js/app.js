@@ -50,7 +50,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.80").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.81").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2754,9 +2754,18 @@ class CocoScaleApp {
     });
     badgeEl.textContent = `${evs.length} shot${evs.length === 1 ? "" : "s"}`;
 
+    const rpSeriesEv = this.getStationRainpoint(st)?.series || [];
+    const activeRainEv = [];
+    for (let i = 0; i < rpSeriesEv.length; i++) {
+      if (this.isActiveRainAt(rpSeriesEv, i)) {
+        activeRainEv.push({ ms: rpSeriesEv[i].ms, pct: Number(rpSeriesEv[i].rainPct) || 0 });
+      }
+    }
+
     if (evs.length === 0) {
       eventsContainer.innerHTML = `<div class="empty-state">No upward liquid increases (&gt;5 mL) on ${evDayLabelEl?.textContent || "this day"}.</div>`;
     } else {
+      let rainShotCount = 0;
       eventsContainer.innerHTML = evs.map((ev) => {
         const dtStr = ev.peakTs.toLocaleString([], {
           month: "short",
@@ -2764,10 +2773,22 @@ class CocoScaleApp {
           hour: "2-digit",
           minute: "2-digit"
         });
+        const winStart = (ev.preTs ? ev.preTs.getTime() : ev.peakTs.getTime() - 35 * 60000) - 10 * 60000;
+        const winEnd = ev.peakTs.getTime() + 10 * 60000;
+        let peakRain = 0;
+        for (const rp of activeRainEv) {
+          if (rp.ms >= winStart && rp.ms <= winEnd) peakRain = Math.max(peakRain, rp.pct);
+        }
+        const isRainShot = peakRain > 0;
+        if (isRainShot) rainShotCount += 1;
+        const rainBadge = isRainShot
+          ? `<span style="display:inline-flex; align-items:center; gap:3px; margin-left:6px; padding:1px 6px; border-radius:999px; font-size:0.67rem; font-weight:700; background:rgba(56,189,248,0.18); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; vertical-align:middle;">🌧️ Rain ${Math.round(peakRain)}%</span>`
+          : "";
+        const itemStyle = isRainShot ? ` style="border-left:3px solid #38bdf8;"` : "";
         return `
-          <div class="event-item">
+          <div class="event-item"${itemStyle}>
             <div>
-              <div style="font-weight:700;">${dtStr}</div>
+              <div style="font-weight:700;">${dtStr}${rainBadge}</div>
               <div class="mono" style="font-size:0.73rem; color:var(--text-secondary);">
                 ${ev.preWeightKg.toFixed(2)} kg &rarr; ${ev.peakWeightKg.toFixed(2)} kg
               </div>
@@ -2776,6 +2797,9 @@ class CocoScaleApp {
           </div>
         `;
       }).join("");
+      if (inSubEl && rainShotCount > 0) {
+        inSubEl.textContent = `${(totalInMl / 1000).toFixed(2)} L total gain · 🌧️ ${rainShotCount} rain`;
+      }
     }
 
     if (this.wbChartMode === "hourly" || this.wbChartMode === "halfhour") {
