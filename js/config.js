@@ -12,7 +12,7 @@ const DEFAULT_CONFIG = {
   staleMinutes: 35,    // Mark sensor stale if last log > 35 mins old
 
   // Live RainPoint Cloud Telemetry Bridge (Solar Lux & Temperature °C)
-  rainpointEndpointUrl: "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/telemetry.json",
+  rainpointEndpointUrl: "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/weather_devices/weather-01.json",
 
   // Default Google Sheet & Apps Script Cloud Bridge URLs
   defaultSheetUrl: "https://docs.google.com/spreadsheets/d/1qNIP7qnraa2BVOawSMyFE7bcmNUvLZLjF65Scfz7Yd8/edit?gid=0#gid=0",

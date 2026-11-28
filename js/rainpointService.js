@@ -1,43 +1,66 @@
 /**
- * KH COCOSCALE — RAINPOINT LIGHTING (LUX) & TEMPERATURE BRIDGE
- * Pulls real-time & historical Solar Illuminance (Lux) and Temperature (°C)
- * from the KH Agrifarm RainPoint Cloud Telemetry Bridge (Firebase RTDB),
- * ignoring capacitive moisture % so load-cell weight remains the source of truth for moisture.
+ * KH COCOSCALE — FARM WEATHER STATION (LIGHT, TEMP, HUMIDITY & RAIN) BRIDGE
+ * Pulls real-time telemetry from Firebase RTDB (/weather_devices/weather-01.json)
+ * and historical logs from the Farm Weather Station Google Sheet Apps Script endpoint.
  */
 
 class RainpointService {
+  static WEATHER_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/weather_devices/weather-01.json";
+  static WEATHER_SHEET_EXEC_URL = "https://script.google.com/macros/s/AKfycbzjwD6LuNSgaC4mDKymHxUg6Ieb14AVkFbJnIxixVzbIAhshHhNFBUpVMl_5tyZ5Sgo/exec";
+
   static PROBE_OPTIONS = [
-    { id: "p1_s1", label: "Plot 1 — RainPoint Sensor 1 (D01)" },
-    { id: "p2_s1", label: "Plot 2 — RainPoint Sensor 1 (D02)" },
-    { id: "p2_s2", label: "Plot 2 — RainPoint Sensor 2 (D03)" },
-    { id: "avg",   label: "All Probes Average (Lux & Temp)" },
-    { id: "none",  label: "None (Disable RainPoint Overlay)" }
+    { id: "p1_s1", label: "KH Farm Weather Station (Live + Sheet)" },
+    { id: "avg",   label: "KH Farm Weather Station (All Plots)" },
+    { id: "none",  label: "None (Disable Weather Overlay)" }
   ];
 
   static async fetchTelemetry(endpointUrl, cacheKey = "kh_cocoscale_rainpoint_v1") {
-    if (!endpointUrl || !endpointUrl.trim()) {
-      return { ok: false, message: "No RainPoint telemetry URL configured.", payload: null };
-    }
+    const customRtdb = (endpointUrl && endpointUrl.includes("weather_devices"))
+      ? endpointUrl.trim()
+      : RainpointService.WEATHER_RTDB_URL;
 
-    const sep = endpointUrl.includes("?") ? "&" : "?";
-    const url = `${endpointUrl.trim()}${sep}_cb=${Date.now()}`;
+    const rtdbSep = customRtdb.includes("?") ? "&" : "?";
+    const rtdbUrl = `${customRtdb}${rtdbSep}_cb=${Date.now()}`;
+    const sheetUrl = `${RainpointService.WEATHER_SHEET_EXEC_URL}?_cb=${Date.now()}`;
 
     try {
-      const res = await fetch(url, { cache: "no-store", credentials: "omit" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      const [rtdbRes, sheetRes] = await Promise.allSettled([
+        fetch(rtdbUrl, { cache: "no-store", credentials: "omit" }),
+        fetch(sheetUrl, { cache: "no-store", credentials: "omit" })
+      ]);
 
-      if (!json || (!json.soilSensors && !json.soilHistory)) {
-        throw new Error("Telemetry JSON missing soilSensors / soilHistory");
+      let liveWeather = null;
+      if (rtdbRes.status === "fulfilled" && rtdbRes.value.ok) {
+        const j = await rtdbRes.value.json();
+        if (j && (j.temp_c !== undefined || j.lux !== undefined || j.updated_at !== undefined)) {
+          liveWeather = j;
+        }
       }
 
+      let historyItems = [];
+      if (sheetRes.status === "fulfilled" && sheetRes.value.ok) {
+        const sj = await sheetRes.value.json();
+        if (sj && sj.ok && Array.isArray(sj.items)) {
+          historyItems = sj.items;
+        }
+      }
+
+      if (!liveWeather && historyItems.length === 0) {
+        throw new Error("Unable to reach Farm Weather Station RTDB or Sheet");
+      }
+
+      const payload = {
+        source: "weather_station",
+        liveWeather,
+        historyItems
+      };
+
       try {
-        localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), payload: json }));
+        localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), payload }));
       } catch (_) {}
 
-      return { ok: true, message: "RainPoint synced", payload: json };
+      return { ok: true, message: "Farm Weather synced", payload };
     } catch (err) {
-      // Fall back only to previously cached real Firebase snapshot
       try {
         const raw = localStorage.getItem(cacheKey);
         if (raw) {
@@ -48,16 +71,99 @@ class RainpointService {
         }
       } catch (_) {}
 
-      return { ok: false, message: err.message || "Unable to reach RainPoint cloud bridge.", payload: null };
+      return { ok: false, message: err.message || "Unable to reach Farm Weather Station.", payload: null };
     }
   }
 
   /**
-   * Extract live probe snapshot + chronological [{ ts, ms, temp, lux }] series for a probe key
+   * Extract live weather snapshot + chronological [{ ts, ms, temp, lux, humidity, rainPct }] series
    */
   static extractProbeSeries(payload, probeKey = "p1_s1") {
     if (!payload || !probeKey || probeKey === "none") {
       return { enabled: false, live: null, series: [] };
+    }
+
+    if (payload.source === "weather_station" || payload.liveWeather || Array.isArray(payload.historyItems)) {
+      const w = payload.liveWeather || null;
+      const items = Array.isArray(payload.historyItems) ? payload.historyItems : [];
+      const series = [];
+
+      for (const it of items) {
+        const ms = Number(it.ts);
+        if (!Number.isFinite(ms) || ms <= 0) continue;
+        const temp = (it.temp !== null && it.temp !== undefined && it.temp !== "") ? Number(it.temp) : null;
+        const lux = (it.lux !== null && it.lux !== undefined && it.lux !== "") ? Math.round(Number(it.lux)) : null;
+        const humidity = (it.hum !== null && it.hum !== undefined && it.hum !== "") ? Number(it.hum) : null;
+        const rainPct = (it.rainPct !== null && it.rainPct !== undefined && it.rainPct !== "") ? Number(it.rainPct) : null;
+        if (temp === null && lux === null) continue;
+        series.push({
+          ts: new Date(ms),
+          ms,
+          temp: Number.isFinite(temp) ? temp : null,
+          lux: Number.isFinite(lux) ? lux : null,
+          humidity: Number.isFinite(humidity) ? humidity : null,
+          rainPct: Number.isFinite(rainPct) ? rainPct : null
+        });
+      }
+
+      series.sort((a, b) => a.ms - b.ms);
+
+      let live = null;
+      if (w) {
+        const syncMs = Number(w.updated_at) || Date.now();
+        const syncDate = new Date(syncMs);
+        const ageMinutes = Math.max(0, Math.round((Date.now() - syncMs) / 60000));
+        const tempVal = (w.dht_valid !== false && w.temp_c !== undefined && w.temp_c !== null) ? Number(w.temp_c) : null;
+        const humVal = (w.dht_valid !== false && w.humidity !== undefined && w.humidity !== null) ? Number(w.humidity) : null;
+        const luxVal = (w.lux !== undefined && w.lux !== null) ? Math.round(Number(w.lux)) : null;
+        const rainVal = (w.rain_pct !== undefined && w.rain_pct !== null) ? Number(w.rain_pct) : null;
+        const batVal = (w.battery_pct !== undefined && w.battery_pct !== null) ? Math.round(Number(w.battery_pct)) : null;
+
+        live = {
+          probeKey,
+          probeLabel: "Weather-01",
+          temperature: Number.isFinite(tempVal) ? tempVal : null,
+          lux: Number.isFinite(luxVal) ? luxVal : null,
+          humidity: Number.isFinite(humVal) ? humVal : null,
+          rainPct: Number.isFinite(rainVal) ? rainVal : null,
+          battery: Number.isFinite(batVal) ? batVal : null,
+          syncTimeStr: syncDate.toLocaleTimeString(),
+          syncDate,
+          ageMinutes
+        };
+
+        const lastMs = series.length > 0 ? series[series.length - 1].ms : 0;
+        if (syncMs > lastMs + 30000 && (live.temperature !== null || live.lux !== null)) {
+          series.push({
+            ts: syncDate,
+            ms: syncMs,
+            temp: live.temperature,
+            lux: live.lux,
+            humidity: live.humidity,
+            rainPct: live.rainPct
+          });
+        }
+      } else if (series.length > 0) {
+        const last = series[series.length - 1];
+        live = {
+          probeKey,
+          probeLabel: "Weather-01",
+          temperature: last.temp,
+          lux: last.lux,
+          humidity: last.humidity,
+          rainPct: last.rainPct,
+          battery: null,
+          syncTimeStr: last.ts.toLocaleTimeString(),
+          syncDate: last.ts,
+          ageMinutes: Math.max(0, Math.round((Date.now() - last.ms) / 60000))
+        };
+      }
+
+      return {
+        enabled: true,
+        live,
+        series
+      };
     }
 
     const sensorsRoot = payload.soilSensors || {};

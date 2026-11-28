@@ -47,7 +47,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.71").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.72").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -817,7 +817,7 @@ class CocoScaleApp {
 
     if (manual) {
       const selSync = this.stationData[this.selectedStationId]?.rawSync;
-      const rpNote = this.rainpointSync?.ok ? " + RainPoint Light/Temp" : "";
+      const rpNote = this.rainpointSync?.ok ? " + Farm Weather Light/Temp" : "";
       if (selSync?.ok) {
         this.showToast(`Synced ${selSync.rows.length} Sheet rows${rpNote}!`);
       } else if (selSync?.reason === "AUTH_REQUIRED") {
@@ -1017,7 +1017,7 @@ class CocoScaleApp {
     if (!rp.live) {
       luxEl.textContent = "☀ -- Lux";
       tempEl.textContent = "🌡 -- °C";
-      metaEl.textContent = this.rainpointSync ? "RainPoint offline" : "Syncing...";
+      metaEl.textContent = this.rainpointSync ? "Weather offline" : "Syncing...";
       return;
     }
 
@@ -1036,9 +1036,10 @@ class CocoScaleApp {
         agePart = `${h}h ${m}m ago`;
       }
     }
+    const humPart = (rp.live.humidity !== null && rp.live.humidity !== undefined) ? ` · 💧${Math.round(rp.live.humidity)}% RH` : "";
     const batPart = rp.live.battery !== null ? ` · 🔋${rp.live.battery}%` : "";
     const cacheTag = this.rainpointSync?.cached ? " (Cached)" : "";
-    metaEl.textContent = `${rp.live.probeLabel}${agePart ? ` · ${agePart}` : ""}${batPart}${cacheTag}`;
+    metaEl.textContent = `${rp.live.probeLabel}${agePart ? ` · ${agePart}` : ""}${humPart}${batPart}${cacheTag}`;
   }
 
   renderHardwareLiveBar(st) {
@@ -1569,7 +1570,7 @@ class CocoScaleApp {
       ruleTempEl.querySelector(".drip-rule-icon").textContent = "✕";
       if (lblTempEl) lblTempEl.textContent = "🌡️ No Temp";
       valTempEl.textContent = "-- °C";
-      ruleTempEl.title = "Awaiting live temperature from RainPoint climate sensor.";
+      ruleTempEl.title = "Awaiting live temperature from Farm Weather Station.";
     } else if (isTempOk) {
       ruleTempEl.className = "drip-rule-chip pass";
       ruleTempEl.querySelector(".drip-rule-icon").textContent = "✓";
@@ -1593,7 +1594,7 @@ class CocoScaleApp {
       ruleLightEl.querySelector(".drip-rule-icon").textContent = "✕";
       if (lblLightEl) lblLightEl.textContent = "🌥️ No Light";
       valLightEl.textContent = "-- Lx";
-      ruleLightEl.title = "Awaiting live light reading from RainPoint sensor.";
+      ruleLightEl.title = "Awaiting live light reading from Farm Weather Station.";
     } else if (isLightOk) {
       ruleLightEl.className = "drip-rule-chip pass";
       ruleLightEl.querySelector(".drip-rule-icon").textContent = "✓";
@@ -1649,7 +1650,7 @@ class CocoScaleApp {
       const iconEl = document.getElementById("drip-decision-badge-icon");
       if (iconEl) iconEl.textContent = "⏸️";
       document.getElementById("drip-decision-badge-text").textContent = "AWAITING DATA";
-      document.getElementById("drip-decision-summary").textContent = "Awaiting live scale & RainPoint weather telemetry...";
+      document.getElementById("drip-decision-summary").textContent = "Awaiting live scale & Farm Weather telemetry...";
       document.getElementById("drip-rule-weight-val").textContent = "-- kg (Awaiting)";
       document.getElementById("drip-rule-temp-val").textContent = "-- °C";
       document.getElementById("drip-rule-light-val").textContent = "-- Lux";
@@ -1991,7 +1992,7 @@ class CocoScaleApp {
       if (tempPts.length > 0) {
         hasTempDataset = true;
         datasets.push({
-          label: `RainPoint Temp (${rp.live?.probeLabel || "Probe"})`,
+          label: `Weather Temp (${rp.live?.probeLabel || "Weather-01"})`,
           data: tempPts,
           borderColor: "#fb923c",
           backgroundColor: "rgba(251, 146, 60, 0.12)",
@@ -2020,7 +2021,7 @@ class CocoScaleApp {
 
       if (luxPts.length > 0) {
         datasets.push({
-          label: `RainPoint Light (${rp.live?.probeLabel || "Probe"})`,
+          label: `Weather Light (${rp.live?.probeLabel || "Weather-01"})`,
           data: luxPts,
           borderColor: "rgba(250, 204, 21, 0.85)",
           backgroundColor: "rgba(250, 204, 21, 0.12)",
@@ -2288,10 +2289,13 @@ class CocoScaleApp {
                   }
                   if (bestRp && bestDiff <= maxGapMs) {
                     if (!shownAxes.has("yTemp") && this.showTempOverlay && bestRp.temp !== null) {
-                      extra.push(` 🌡 RainPoint Temp: ${bestRp.temp.toFixed(1)} °C`);
+                      extra.push(` 🌡 Weather Temp: ${bestRp.temp.toFixed(1)} °C`);
                     }
                     if (!shownAxes.has("yLux") && this.showLuxOverlay && bestRp.lux !== null) {
-                      extra.push(` ☀ RainPoint Light: ${bestRp.lux.toLocaleString()} Lux`);
+                      extra.push(` ☀ Weather Light: ${bestRp.lux.toLocaleString()} Lux`);
+                    }
+                    if (bestRp.humidity !== null && bestRp.humidity !== undefined) {
+                      extra.push(` 💧 Humidity: ${Math.round(bestRp.humidity)}%`);
                     }
                   }
                 }
@@ -3295,7 +3299,7 @@ class CocoScaleApp {
             <input type="text" class="st-tab" value="${this.escapeAttr(st.sheetSource?.tabName || "")}" placeholder="e.g. Plot1, Plot2, Plot3">
           </div>
           <div class="form-group full">
-            <label>Linked RainPoint Probe (Solar Lighting Lux &amp; Temperature °C)</label>
+            <label>Linked Weather Source (Solar Lighting Lux &amp; Temperature °C)</label>
             <select class="st-rp-probe">${probeOpts}</select>
           </div>
         </div>
