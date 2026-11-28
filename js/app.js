@@ -48,7 +48,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.73").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.74").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -1770,20 +1770,16 @@ class CocoScaleApp {
         return { x: ms, y: isWeight ? r.weightKg : r.moisturePct };
       });
 
-      const grad = ctx.createLinearGradient(0, 0, 0, 300);
-      grad.addColorStop(0, "rgba(20, 184, 166, 0.32)");
-      grad.addColorStop(1, "rgba(20, 184, 166, 0.0)");
-
       datasets.push({
         label: isWeight ? `${st.shortName} Weight (kg)` : `${st.shortName} Moisture (%)`,
         data: pts,
         borderColor: st.color || "#14b8a6",
-        backgroundColor: grad,
+        backgroundColor: "rgba(20, 184, 166, 0.14)",
         borderWidth: 2.4,
         pointRadius: pts.length > 90 ? 0 : 2.5,
         pointHoverRadius: 5,
         tension: 0.25,
-        fill: true,
+        fill: false,
         yAxisID: "y",
         order: 1
       });
