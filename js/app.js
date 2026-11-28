@@ -50,7 +50,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.78").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.79").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2189,6 +2189,27 @@ class CocoScaleApp {
       }
     };
 
+    // Classify genuine active rain vs Residual Wet / Drying / Dew (mirrors Farm Weather MH-RD logic)
+    const isActiveRainAt = (list, idx) => {
+      const p = list[idx];
+      const rPct = Math.max(0, Math.min(100, Number(p?.rainPct ?? 0)));
+      if (!Number.isFinite(rPct) || rPct < 10) return false;
+      const recent = list.slice(Math.max(0, idx - 6), idx).map((x) => Number(x.rainPct)).filter((v) => Number.isFinite(v));
+      const prevRain = recent.length ? recent[recent.length - 1] : rPct;
+      const peakRain = recent.length ? Math.max(...recent, rPct) : rPct;
+      const isDrying = peakRain >= 25 && (peakRain - rPct) >= 8 && rPct > 5 && rPct <= 45;
+      const isEasing = rPct >= 25 && (prevRain - rPct) >= 6;
+      const justStarted = rPct >= 25 && prevRain <= 10;
+      const isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
+      const hr = new Date(p.ms).getHours();
+      const isNightOrHumid = (hr >= 19 || hr < 6) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
+      const wetWindow = list.slice(Math.max(0, idx - 24), idx + 1).filter((x) => x.ms >= p.ms - 60 * 60000 && Number(x.rainPct) >= 15);
+      const hasSustainedPlateau = wetWindow.length >= 2 && (p.ms - wetWindow[0].ms) >= 20 * 60000;
+      const noFreshSpike = (rPct - prevRain) < 4 && rPct <= peakRain + 1;
+      const isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && !justStarted && !isEasing && !isDrying && rPct >= 15 && rPct < 75;
+      return !isResidualWet && !isDrying && (rPct >= 25 || justStarted || isStarting);
+    };
+
     const rainOverlayPlugin = {
       id: "rainBands",
       beforeDatasetsDraw: (chart) => {
@@ -2196,13 +2217,13 @@ class CocoScaleApp {
         const { ctx: c, chartArea, scales: { x } } = chart;
         if (!chartArea || !x || !Number.isFinite(x.min) || !Number.isFinite(x.max) || x.max <= x.min) return;
 
-        // Build contiguous rain intervals (rainPct >= 10%, gap <= 30 min)
+        // Build contiguous active rain intervals (excluding Residual Wet & Drying)
         const bands = [];
         let cur = null;
         for (let i = 0; i < rpFiltered.length; i++) {
           const p = rpFiltered[i];
           const pct = Number(p.rainPct);
-          if (!Number.isFinite(pct) || pct < 10) {
+          if (!isActiveRainAt(rpFiltered, i)) {
             if (cur) { bands.push(cur); cur = null; }
             continue;
           }
@@ -2496,7 +2517,7 @@ class CocoScaleApp {
       }
     });
 
-    this.rainAnimHasBands = Boolean(this.showRainOverlay && rpFiltered.some((p) => Number(p.rainPct) >= 10));
+    this.rainAnimHasBands = Boolean(this.showRainOverlay && rpFiltered.some((_, i) => isActiveRainAt(rpFiltered, i)));
     this.bindChartTouchDismiss(ctx?.canvas);
     this.startRainAnimationLoop();
   }
