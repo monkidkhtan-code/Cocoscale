@@ -48,7 +48,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.74").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.75").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2232,9 +2232,27 @@ class CocoScaleApp {
           const px1 = x.getPixelForValue(visFrom);
           const px2 = x.getPixelForValue(visTo);
           const w = Math.max(2, px2 - px1);
-          const alpha = b.peakPct >= 75 ? 0.30 : (b.peakPct >= 25 ? 0.20 : 0.11);
+          const h = chartArea.bottom - chartArea.top;
+          const alpha = b.peakPct >= 75 ? 0.17 : (b.peakPct >= 25 ? 0.11 : 0.06);
           c.fillStyle = `rgba(56, 189, 248, ${alpha})`;
-          c.fillRect(px1, chartArea.top, w, chartArea.bottom - chartArea.top);
+          c.fillRect(px1, chartArea.top, w, h);
+
+          // Tiny deterministic falling rain dots/micro-droplets across the band
+          const spacingX = b.peakPct >= 75 ? 11 : (b.peakPct >= 25 ? 15 : 22);
+          const spacingY = b.peakPct >= 75 ? 16 : (b.peakPct >= 25 ? 22 : 30);
+          c.fillStyle = b.peakPct >= 75 ? "rgba(125, 211, 252, 0.45)" : (b.peakPct >= 25 ? "rgba(125, 211, 252, 0.35)" : "rgba(125, 211, 252, 0.25)");
+          for (let rx = px1 + 4; rx < px1 + w - 2; rx += spacingX) {
+            for (let ry = chartArea.top + 32; ry < chartArea.bottom - 6; ry += spacingY) {
+              const hash = Math.abs(Math.sin(rx * 12.9898 + ry * 78.233) * 43758.5453) % 1;
+              const jx = rx + (hash - 0.5) * 6;
+              const jy = ry + (((hash * 13) % 1) - 0.5) * 8;
+              if (jx >= px1 + 1 && jx <= px1 + w - 1 && jy >= chartArea.top + 28 && jy <= chartArea.bottom - 3) {
+                c.beginPath();
+                c.arc(jx, jy, b.peakPct >= 75 ? 1.25 : 1.0, 0, Math.PI * 2);
+                c.fill();
+              }
+            }
+          }
 
           if (w >= 32) {
             c.font = "600 9px 'JetBrains Mono', monospace";
