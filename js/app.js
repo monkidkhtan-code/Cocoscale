@@ -21,6 +21,7 @@ class CocoScaleApp {
     this.chartYMaxKg = Number.isFinite(Number(this.config.chartYScale?.maxKg)) ? Number(this.config.chartYScale.maxKg) : 9.0;
     this.showLuxOverlay = this.config.chartPrefs?.showLux !== undefined ? Boolean(this.config.chartPrefs.showLux) : true;
     this.showTempOverlay = this.config.chartPrefs?.showTemp !== undefined ? Boolean(this.config.chartPrefs.showTemp) : true;
+    this.showRainOverlay = this.config.chartPrefs?.showRain !== undefined ? Boolean(this.config.chartPrefs.showRain) : true;
     this.showDryBackProj = this.config.chartPrefs?.showDryBackProj !== undefined ? Boolean(this.config.chartPrefs.showDryBackProj) : true;
     this.show6PmBar = false; // Settings bar starts collapsed; projection lines stay visible on graph
     const _raw6PmPct = this.config.chartPrefs?.targetDryBack6PmPct;
@@ -47,7 +48,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.72").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.73").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -173,6 +174,15 @@ class CocoScaleApp {
       this.saveChartYScaleSettings();
       this.renderChart();
     });
+    const btnRain = document.getElementById("btn-overlay-rain");
+    if (btnRain) {
+      btnRain.addEventListener("click", () => {
+        this.showRainOverlay = !this.showRainOverlay;
+        this.syncChartToolbarUI();
+        this.saveChartYScaleSettings();
+        this.renderChart();
+      });
+    }
 
     // Dedicated Battery Modal open triggers
     const liveBattEl = document.getElementById("hw-live-battery");
@@ -2181,6 +2191,65 @@ class CocoScaleApp {
       }
     };
 
+    const rainOverlayPlugin = {
+      id: "rainBands",
+      beforeDatasetsDraw: (chart) => {
+        if (!this.showRainOverlay || !rpFiltered.length) return;
+        const { ctx: c, chartArea, scales: { x } } = chart;
+        if (!chartArea || !x || !Number.isFinite(x.min) || !Number.isFinite(x.max) || x.max <= x.min) return;
+
+        // Build contiguous rain intervals (rainPct >= 10%, gap <= 30 min)
+        const bands = [];
+        let cur = null;
+        for (let i = 0; i < rpFiltered.length; i++) {
+          const p = rpFiltered[i];
+          const pct = Number(p.rainPct);
+          if (!Number.isFinite(pct) || pct < 10) {
+            if (cur) { bands.push(cur); cur = null; }
+            continue;
+          }
+          const halfStep = 5 * 60 * 1000;
+          const prevGap = i > 0 ? Math.min(15 * 60 * 1000, Math.max(halfStep, (p.ms - rpFiltered[i - 1].ms) / 2)) : halfStep;
+          const nextGap = i + 1 < rpFiltered.length ? Math.min(15 * 60 * 1000, Math.max(halfStep, (rpFiltered[i + 1].ms - p.ms) / 2)) : halfStep;
+          const from = p.ms - prevGap;
+          const to = p.ms + nextGap;
+          if (!cur || from > cur.to + 15 * 60 * 1000) {
+            if (cur) bands.push(cur);
+            cur = { from, to, peakPct: pct };
+          } else {
+            cur.to = to;
+            cur.peakPct = Math.max(cur.peakPct, pct);
+          }
+        }
+        if (cur) bands.push(cur);
+        if (!bands.length) return;
+
+        c.save();
+        c.beginPath();
+        c.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top);
+        c.clip();
+
+        for (const b of bands) {
+          const visFrom = Math.max(b.from, x.min);
+          const visTo = Math.min(b.to, x.max);
+          if (visTo <= visFrom) continue;
+          const px1 = x.getPixelForValue(visFrom);
+          const px2 = x.getPixelForValue(visTo);
+          const w = Math.max(2, px2 - px1);
+          const alpha = b.peakPct >= 75 ? 0.30 : (b.peakPct >= 25 ? 0.20 : 0.11);
+          c.fillStyle = `rgba(56, 189, 248, ${alpha})`;
+          c.fillRect(px1, chartArea.top, w, chartArea.bottom - chartArea.top);
+
+          if (w >= 32) {
+            c.font = "600 9px 'JetBrains Mono', monospace";
+            c.fillStyle = "rgba(125, 211, 252, 0.85)";
+            c.fillText(`🌧 ${Math.round(b.peakPct)}%`, px1 + 4, chartArea.top + 26);
+          }
+        }
+        c.restore();
+      }
+    };
+
     const isWeightMode = this.chartMode === "weight";
 
     // Position tooltip right above where the cursor or finger is pointing
@@ -2226,7 +2295,7 @@ class CocoScaleApp {
     this.chartInstance = new Chart(ctx, {
       type: "line",
       data: { datasets },
-      plugins: [dayNightPlugin, thresholdPlugin, crosshairPlugin],
+      plugins: [dayNightPlugin, rainOverlayPlugin, thresholdPlugin, crosshairPlugin],
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -2296,6 +2365,9 @@ class CocoScaleApp {
                     }
                     if (bestRp.humidity !== null && bestRp.humidity !== undefined) {
                       extra.push(` 💧 Humidity: ${Math.round(bestRp.humidity)}%`);
+                    }
+                    if (bestRp.rainPct !== null && bestRp.rainPct !== undefined && bestRp.rainPct > 5) {
+                      extra.push(` 🌧 Rain Sensor: ${Math.round(bestRp.rainPct)}%`);
                     }
                   }
                 }
@@ -2419,6 +2491,9 @@ class CocoScaleApp {
     const tempBtn = document.getElementById("btn-overlay-temp");
     if (tempBtn) tempBtn.classList.toggle("active", this.showTempOverlay);
 
+    const rainBtn = document.getElementById("btn-overlay-rain");
+    if (rainBtn) rainBtn.classList.toggle("active", this.showRainOverlay);
+
     document.querySelectorAll("#chart-mode-group .pill-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.mode === this.chartMode);
     });
@@ -2485,6 +2560,7 @@ class CocoScaleApp {
     this.config.chartPrefs = {
       showLux: this.showLuxOverlay,
       showTemp: this.showTempOverlay,
+      showRain: this.showRainOverlay,
       mode: this.chartMode,
       hours: this.chartHours
     };

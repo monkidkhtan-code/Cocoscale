@@ -1272,6 +1272,11 @@ html, body {
   color: #fdba74;
 }
 
+.pill-btn.overlay-rain.active {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+}
+
 .pill-btn.overlay-batt.active {
   background: rgba(52, 211, 153, 0.2);
   color: #34d399;
