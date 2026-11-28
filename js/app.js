@@ -50,7 +50,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.77").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.78").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2251,51 +2251,31 @@ class CocoScaleApp {
           c.fillStyle = bandGrad;
           c.fillRect(px1, chartArea.top, w, h);
 
-          // MSN-style animated vertical tapered raindrop streaks + tiny splash ripples
-          const colStep = b.peakPct >= 75 ? 24 : (b.peakPct >= 25 ? 32 : 44);
-          const rowStep = b.peakPct >= 75 ? 42 : (b.peakPct >= 25 ? 54 : 70);
-          const fallSpeed = b.peakPct >= 75 ? 0.075 : (b.peakPct >= 25 ? 0.055 : 0.038);
-          const fallShift = (nowMs * fallSpeed) % rowStep;
+          // MSN-style animated vertical tapered raindrop streaks (no splash ripples)
+          const colStep = b.peakPct >= 75 ? 20 : (b.peakPct >= 25 ? 28 : 38);
+          const rowStep = b.peakPct >= 75 ? 38 : (b.peakPct >= 25 ? 50 : 66);
+          const fallSpeed = b.peakPct >= 75 ? 0.095 : (b.peakPct >= 25 ? 0.070 : 0.048);
+          const spanH = Math.max(40, h - 32);
+          const fallShift = (nowMs * fallSpeed) % spanH;
 
-          for (let rx = px1 + 10; rx < px1 + w - 4; rx += colStep) {
-            for (let baseY = chartArea.top + 10; baseY < chartArea.bottom + rowStep; baseY += rowStep) {
+          for (let rx = px1 + 8; rx < px1 + w - 3; rx += colStep) {
+            for (let baseY = chartArea.top + 10; baseY < chartArea.bottom; baseY += rowStep) {
               const h1 = Math.abs(Math.sin(rx * 12.9898 + baseY * 78.233) * 43758.5453) % 1;
               const h2 = Math.abs(Math.sin(rx * 39.346 + baseY * 11.135) * 24634.6345) % 1;
               const sx = rx + (h1 - 0.5) * (colStep * 0.55);
-              // Wrap falling Y smoothly within [top + 28, bottom - 4]
-              const spanH = Math.max(40, h - 32);
               const rawY = ((baseY - chartArea.top + fallShift + h2 * rowStep) % spanH) + chartArea.top + 28;
-              if (sx < px1 + 4 || sx > px1 + w - 4 || rawY < chartArea.top + 30 || rawY > chartArea.bottom - 4) continue;
+              if (sx < px1 + 3 || sx > px1 + w - 3 || rawY < chartArea.top + 30 || rawY > chartArea.bottom - 2) continue;
 
               const streakLen = 8 + h1 * 14;
               const sGrad = c.createLinearGradient(0, rawY - streakLen, 0, rawY);
               sGrad.addColorStop(0, "rgba(186, 230, 253, 0.0)");
-              sGrad.addColorStop(1, b.peakPct >= 75 ? "rgba(224, 242, 254, 0.74)" : "rgba(186, 230, 253, 0.56)");
+              sGrad.addColorStop(1, b.peakPct >= 75 ? "rgba(224, 242, 254, 0.78)" : "rgba(186, 230, 253, 0.60)");
               c.strokeStyle = sGrad;
               c.lineWidth = h2 > 0.65 ? 1.4 : 1.0;
               c.beginPath();
               c.moveTo(sx, rawY - streakLen);
               c.lineTo(sx, rawY);
               c.stroke();
-
-              // Animated splash pulse when droplet reaches lower/mid zones
-              const splashPhase = ((nowMs * 0.002 + h1 * 10) % 1);
-              if (h2 > 0.74 && splashPhase < 0.45) {
-                const spAlpha = 0.48 * (1 - splashPhase / 0.45);
-                const spY = chartArea.top + 42 + h1 * Math.max(20, spanH - 24);
-                c.strokeStyle = `rgba(186, 230, 253, ${spAlpha.toFixed(2)})`;
-                c.lineWidth = 0.9;
-                c.beginPath();
-                c.moveTo(sx - 4.5, spY + 1.5);
-                c.lineTo(sx + 4.5, spY + 1.5);
-                c.moveTo(sx - 1.5, spY - 0.5);
-                c.lineTo(sx - 3.5, spY - 3);
-                c.moveTo(sx, spY - 0.5);
-                c.lineTo(sx, spY - 3.5);
-                c.moveTo(sx + 1.5, spY - 0.5);
-                c.lineTo(sx + 3.5, spY - 3);
-                c.stroke();
-              }
             }
           }
 
@@ -2516,6 +2496,7 @@ class CocoScaleApp {
       }
     });
 
+    this.rainAnimHasBands = Boolean(this.showRainOverlay && rpFiltered.some((p) => Number(p.rainPct) >= 10));
     this.bindChartTouchDismiss(ctx?.canvas);
     this.startRainAnimationLoop();
   }
@@ -2532,9 +2513,9 @@ class CocoScaleApp {
         this.rainAnimRaf = null;
         return;
       }
-      if (!document.hidden && ts - lastDraw >= 55) {
+      if (!document.hidden && ts - lastDraw >= 42) {
         lastDraw = ts;
-        this.chartInstance.draw();
+        this.chartInstance.update("none");
       }
       this.rainAnimRaf = requestAnimationFrame(tick);
     };
