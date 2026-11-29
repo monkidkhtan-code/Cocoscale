@@ -50,7 +50,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.81").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.82").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -686,27 +686,38 @@ class CocoScaleApp {
   }
 
   /**
-   * Classify genuine active rain vs Residual Wet / Drying / Dew (mirrors Farm Weather MH-RD logic).
+   * Shared MH-RD Rain vs. Residual Night Wetness classifier (matches Farm Weather Station 1:1).
    */
-  isActiveRainAt(list, idx) {
-    if (!Array.isArray(list) || idx < 0 || idx >= list.length) return false;
-    const p = list[idx];
-    const rPct = Math.max(0, Math.min(100, Number(p?.rainPct ?? 0)));
-    if (!Number.isFinite(rPct) || rPct < 10) return false;
-    const recent = list.slice(Math.max(0, idx - 6), idx).map((x) => Number(x.rainPct)).filter((v) => Number.isFinite(v));
-    const prevRain = recent.length ? recent[recent.length - 1] : rPct;
-    const peakRain = recent.length ? Math.max(...recent, rPct) : rPct;
-    const isDrying = peakRain >= 25 && (peakRain - rPct) >= 8 && rPct > 5 && rPct <= 45;
-    const isEasing = rPct >= 25 && (prevRain - rPct) >= 6;
-    const justStarted = rPct >= 25 && prevRain <= 10;
-    const isStarting = rPct > 5 && rPct < 25 && (rPct - prevRain) >= 5;
-    const hr = new Date(p.ms).getHours();
-    const isNightOrHumid = (hr >= 19 || hr < 6) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
-    const wetWindow = list.slice(Math.max(0, idx - 24), idx + 1).filter((x) => x.ms >= p.ms - 60 * 60000 && Number(x.rainPct) >= 15);
-    const hasSustainedPlateau = wetWindow.length >= 2 && (p.ms - wetWindow[0].ms) >= 20 * 60000;
-    const noFreshSpike = (rPct - prevRain) < 4 && rPct <= peakRain + 1;
-    const isResidualWet = isNightOrHumid && hasSustainedPlateau && noFreshSpike && !justStarted && !isEasing && !isDrying && rPct >= 15 && rPct < 75;
-    return !isResidualWet && !isDrying && (rPct >= 25 || justStarted || isStarting);
+  computeRainStates(list) {
+    const states = new Array(list.length).fill("dry");
+    let prevRp = null;
+    let lastJumpTs = 0;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (p?.rainPct === null || p?.rainPct === undefined) continue;
+      const rp = Math.max(0, Math.min(100, Number(p.rainPct)));
+      const ts = Number(p.ms);
+      const hr = new Date(ts).getHours();
+      const isNightOrHumid = (hr >= 19 || hr < 6) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
+      const jumpedUp = prevRp === null ? rp >= 25 : (rp > prevRp && rp >= 25) || (rp - prevRp >= 4) || (prevRp <= 10 && rp >= 25);
+      if (jumpedUp || rp >= 75) lastJumpTs = ts;
+
+      let state = "dry";
+      if (rp <= 5) {
+        state = "dry";
+      } else if (rp < 25) {
+        state = (prevRp !== null && rp - prevRp >= 5) ? "active" : "mist";
+      } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 35 * 60000 || (hr >= 6 && hr < 19 && rp > 30 && (prevRp === null || rp >= prevRp - 2)) || (hr >= 9 && hr < 19 && rp >= 25)) {
+        state = "active";
+      } else if (isNightOrHumid) {
+        state = "residual";
+      } else {
+        state = "active";
+      }
+      states[i] = state;
+      prevRp = rp;
+    }
+    return states;
   }
 
   getStationRainpoint(st) {
@@ -2220,13 +2231,14 @@ class CocoScaleApp {
         const { ctx: c, chartArea, scales: { x } } = chart;
         if (!chartArea || !x || !Number.isFinite(x.min) || !Number.isFinite(x.max) || x.max <= x.min) return;
 
-        // Build contiguous active rain intervals (excluding Residual Wet & Drying)
+        // Build contiguous active rain intervals matching Weather Station (state === "active" && rainPct >= 25)
+        const rainStates = this.computeRainStates(rpFiltered);
         const bands = [];
         let cur = null;
         for (let i = 0; i < rpFiltered.length; i++) {
           const p = rpFiltered[i];
           const pct = Number(p.rainPct);
-          if (!this.isActiveRainAt(rpFiltered, i)) {
+          if (rainStates[i] !== "active" || !Number.isFinite(pct) || pct < 25) {
             if (cur) { bands.push(cur); cur = null; }
             continue;
           }
@@ -2520,7 +2532,8 @@ class CocoScaleApp {
       }
     });
 
-    this.rainAnimHasBands = Boolean(this.showRainOverlay && rpFiltered.some((_, i) => this.isActiveRainAt(rpFiltered, i)));
+    const trendRainStates = this.computeRainStates(rpFiltered);
+    this.rainAnimHasBands = Boolean(this.showRainOverlay && rpFiltered.some((p, i) => trendRainStates[i] === "active" && Number(p.rainPct) >= 25));
     this.bindChartTouchDismiss(ctx?.canvas);
     this.startRainAnimationLoop();
   }
@@ -2755,9 +2768,10 @@ class CocoScaleApp {
     badgeEl.textContent = `${evs.length} shot${evs.length === 1 ? "" : "s"}`;
 
     const rpSeriesEv = this.getStationRainpoint(st)?.series || [];
+    const evRainStates = this.computeRainStates(rpSeriesEv);
     const activeRainEv = [];
     for (let i = 0; i < rpSeriesEv.length; i++) {
-      if (this.isActiveRainAt(rpSeriesEv, i)) {
+      if (evRainStates[i] === "active" && Number(rpSeriesEv[i].rainPct) >= 25) {
         activeRainEv.push({ ms: rpSeriesEv[i].ms, pct: Number(rpSeriesEv[i].rainPct) || 0 });
       }
     }
@@ -2847,9 +2861,10 @@ class CocoScaleApp {
     const rainHitFlags = [];
 
     const rpSeries = this.getStationRainpoint(st)?.series || [];
+    const wbRainStates = this.computeRainStates(rpSeries);
     const activeRainPts = [];
     for (let i = 0; i < rpSeries.length; i++) {
-      if (this.isActiveRainAt(rpSeries, i)) {
+      if (wbRainStates[i] === "active" && Number(rpSeries[i].rainPct) >= 25) {
         activeRainPts.push({ ms: rpSeries[i].ms, dayKey: MoistureEngine.toLocalDayKey(rpSeries[i].ts), pct: Number(rpSeries[i].rainPct) || 0 });
       }
     }
