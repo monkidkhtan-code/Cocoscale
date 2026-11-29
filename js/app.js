@@ -8,6 +8,7 @@ class CocoScaleApp {
     this.selectedStationId = (this.config.stations.find((s) => s.enabled) || this.config.stations[0]).id;
     this.stationData = {}; // { [id]: { rawSync, rows, analysis } }
     this.rainpointSync = null; // { ok, cached, message, payload }
+    this.rainForecastSlots = []; // [{ from, to, predPct, mm, prob }]
     this.deviceCloudMap = {}; // { [plotKey]: { intervalMin, powerMode, lcdMode, lastSeenAt, ... } }
     this.deviceTabExists = false;
     this.hwDraft = null;
@@ -50,7 +51,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.84").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.85").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -748,6 +749,10 @@ class CocoScaleApp {
       this.rainpointSync = res;
     });
 
+    const fcRainTask = RainpointService.fetchRainForecast().then((slots) => {
+      if (Array.isArray(slots)) this.rainForecastSlots = slots;
+    });
+
     const selSheetId = this.getSelectedStation()?.sheetSource?.spreadsheetId || this.config.defaultSpreadsheetId;
     const devCfgTask = DeviceService.fetchDeviceConfigTab(selSheetId).then((res) => {
       if (res.ok) {
@@ -794,7 +799,7 @@ class CocoScaleApp {
       return false;
     });
 
-    await Promise.all([...sheetTasks, rpTask, devCfgTask, ...sheetCalTasks]);
+    await Promise.all([...sheetTasks, rpTask, fcRainTask, devCfgTask, ...sheetCalTasks]);
 
     // Sync Graph settings (Y-Axis range, Light/Temp, Mode, Timeframe) from cloud / Google Sheet BagCalibration
     const activeSt = this.getSelectedStation();
@@ -2256,6 +2261,28 @@ class CocoScaleApp {
           }
         }
         if (cur) bands.push(cur);
+
+        // Also include future Forecast Rain Prediction bands (visually distinct dashed border + Pred. label)
+        const fcSlots = (!this.chartSelectedDay && Array.isArray(this.rainForecastSlots)) ? this.rainForecastSlots : [];
+        let fcCur = null;
+        const latestObsMs = rpFiltered.length ? rpFiltered[rpFiltered.length - 1].ms : Date.now();
+        for (const sl of fcSlots) {
+          if (!(sl.predPct >= 25)) {
+            if (fcCur) { bands.push(fcCur); fcCur = null; }
+            continue;
+          }
+          const fStart = Math.max(sl.from, latestObsMs);
+          if (sl.to <= fStart) continue;
+          if (!fcCur || fStart > fcCur.to + 15 * 60 * 1000) {
+            if (fcCur) bands.push(fcCur);
+            fcCur = { from: fStart, to: sl.to, peakPct: sl.predPct, isForecast: true };
+          } else {
+            fcCur.to = sl.to;
+            fcCur.peakPct = Math.max(fcCur.peakPct, sl.predPct);
+          }
+        }
+        if (fcCur) bands.push(fcCur);
+
         if (!bands.length) {
           this.rainAnimHasBands = false;
           return;
@@ -2277,15 +2304,39 @@ class CocoScaleApp {
           const w = Math.max(2, px2 - px1);
           const h = chartArea.bottom - chartArea.top;
 
-          // MSN-style vertical gradient rain band (stronger cool blue at top -> subtle fade at bottom)
-          const topAlpha = b.peakPct >= 75 ? 0.24 : (b.peakPct >= 25 ? 0.17 : 0.10);
-          const midAlpha = b.peakPct >= 75 ? 0.11 : (b.peakPct >= 25 ? 0.07 : 0.04);
+          // MSN-style vertical gradient rain band (observed: cool cyan-blue; forecast prediction: indigo-violet + dashed border)
+          const topAlpha = b.isForecast
+            ? (b.peakPct >= 75 ? 0.18 : 0.13)
+            : (b.peakPct >= 75 ? 0.24 : (b.peakPct >= 25 ? 0.17 : 0.10));
+          const midAlpha = b.isForecast
+            ? 0.05
+            : (b.peakPct >= 75 ? 0.11 : (b.peakPct >= 25 ? 0.07 : 0.04));
           const bandGrad = c.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-          bandGrad.addColorStop(0, `rgba(78, 168, 238, ${topAlpha})`);
-          bandGrad.addColorStop(0.65, `rgba(56, 189, 248, ${midAlpha})`);
-          bandGrad.addColorStop(1, "rgba(56, 189, 248, 0.02)");
+          if (b.isForecast) {
+            bandGrad.addColorStop(0, `rgba(129, 140, 248, ${topAlpha})`);
+            bandGrad.addColorStop(0.65, `rgba(99, 102, 241, ${midAlpha})`);
+            bandGrad.addColorStop(1, "rgba(99, 102, 241, 0.01)");
+          } else {
+            bandGrad.addColorStop(0, `rgba(78, 168, 238, ${topAlpha})`);
+            bandGrad.addColorStop(0.65, `rgba(56, 189, 248, ${midAlpha})`);
+            bandGrad.addColorStop(1, "rgba(56, 189, 248, 0.02)");
+          }
           c.fillStyle = bandGrad;
           c.fillRect(px1, chartArea.top, w, h);
+
+          if (b.isForecast) {
+            c.save();
+            c.setLineDash([4, 4]);
+            c.strokeStyle = "rgba(165, 180, 252, 0.55)";
+            c.lineWidth = 1.1;
+            c.beginPath();
+            c.moveTo(px1, chartArea.top);
+            c.lineTo(px1, chartArea.bottom);
+            c.moveTo(px2, chartArea.top);
+            c.lineTo(px2, chartArea.bottom);
+            c.stroke();
+            c.restore();
+          }
 
           // MSN-style animated vertical tapered raindrop streaks (no splash ripples)
           const colStep = b.peakPct >= 75 ? 20 : (b.peakPct >= 25 ? 28 : 38);
@@ -2304,8 +2355,10 @@ class CocoScaleApp {
 
               const streakLen = 8 + h1 * 14;
               const sGrad = c.createLinearGradient(0, rawY - streakLen, 0, rawY);
-              sGrad.addColorStop(0, "rgba(186, 230, 253, 0.0)");
-              sGrad.addColorStop(1, b.peakPct >= 75 ? "rgba(224, 242, 254, 0.78)" : "rgba(186, 230, 253, 0.60)");
+              sGrad.addColorStop(0, b.isForecast ? "rgba(165, 180, 252, 0.0)" : "rgba(186, 230, 253, 0.0)");
+              sGrad.addColorStop(1, b.isForecast
+                ? "rgba(199, 210, 254, 0.55)"
+                : (b.peakPct >= 75 ? "rgba(224, 242, 254, 0.78)" : "rgba(186, 230, 253, 0.60)"));
               c.strokeStyle = sGrad;
               c.lineWidth = h2 > 0.65 ? 1.4 : 1.0;
               c.beginPath();
@@ -2317,8 +2370,9 @@ class CocoScaleApp {
 
           if (w >= 36) {
             c.font = "600 9px 'JetBrains Mono', monospace";
-            c.fillStyle = "rgba(186, 230, 253, 0.88)";
-            c.fillText(`🌧 ${Math.round(b.peakPct)}%`, px1 + 5, chartArea.top + 26);
+            c.fillStyle = b.isForecast ? "rgba(199, 210, 254, 0.92)" : "rgba(186, 230, 253, 0.88)";
+            const lbl = b.isForecast ? `🔮 Pred. ${Math.round(b.peakPct)}%` : `🌧 ${Math.round(b.peakPct)}%`;
+            c.fillText(lbl, px1 + 5, chartArea.top + 26);
           }
         }
         c.restore();
@@ -2533,7 +2587,8 @@ class CocoScaleApp {
     });
 
     const trendRainStates = this.computeRainStates(rpFiltered);
-    this.rainAnimHasBands = Boolean(this.showRainOverlay && rpFiltered.some((p, i) => trendRainStates[i] === "active" && Number(p.rainPct) >= 25));
+    const hasFcRain = !this.chartSelectedDay && Array.isArray(this.rainForecastSlots) && this.rainForecastSlots.some((s) => s.predPct >= 25);
+    this.rainAnimHasBands = Boolean(this.showRainOverlay && (hasFcRain || rpFiltered.some((p, i) => trendRainStates[i] === "active" && Number(p.rainPct) >= 25)));
     this.bindChartTouchDismiss(ctx?.canvas);
     this.startRainAnimationLoop();
   }

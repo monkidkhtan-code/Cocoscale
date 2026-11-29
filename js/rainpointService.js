@@ -6,7 +6,87 @@
 
 class RainpointService {
   static WEATHER_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/weather_devices/weather-01.json";
+  static WEATHER_CONFIG_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/weather_config/weather-01.json";
   static WEATHER_SHEET_EXEC_URL = "https://script.google.com/macros/s/AKfycbzjwD6LuNSgaC4mDKymHxUg6Ieb14AVkFbJnIxixVzbIAhshHhNFBUpVMl_5tyZ5Sgo/exec";
+
+  static mmToRainPct(mm) {
+    if (mm === null || mm === undefined || Number.isNaN(Number(mm))) return 0;
+    const v = Number(mm);
+    if (v >= 5.0) return 90;
+    if (v >= 2.5) return 75;
+    if (v >= 1.0) return 55;
+    if (v >= 0.3) return 35;
+    if (v >= 0.15) return 25;
+    return 0;
+  }
+
+  /**
+   * Fetch 6-hour future rain prediction from Open-Meteo (ECMWF IFS) at the Farm Weather Station coordinates.
+   */
+  static async fetchRainForecast(cacheKey = "kh_cocoscale_rain_forecast_v1") {
+    try {
+      const rawCache = localStorage.getItem(cacheKey);
+      if (rawCache) {
+        const cached = JSON.parse(rawCache);
+        if (cached && cached.savedAt && (Date.now() - cached.savedAt) < 15 * 60 * 1000 && Array.isArray(cached.slots)) {
+          return cached.slots;
+        }
+      }
+    } catch (_) {}
+
+    let lat = 3.4162;
+    let lon = 101.2079;
+    try {
+      const cfgRes = await fetch(RainpointService.WEATHER_CONFIG_RTDB_URL, { cache: "no-store", credentials: "omit" });
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        if (cfg && Number.isFinite(Number(cfg.lat)) && Number.isFinite(Number(cfg.lon))) {
+          lat = Number(cfg.lat);
+          lon = Number(cfg.lon);
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation,precipitation_probability&forecast_days=2&timezone=Asia%2FKuala_Lumpur&models=ecmwf_ifs025`;
+      const res = await fetch(url, { cache: "no-store", credentials: "omit" });
+      if (!res.ok) return [];
+      const json = await res.json();
+      const times = json?.hourly?.time || [];
+      const precips = json?.hourly?.precipitation || [];
+      const probs = json?.hourly?.precipitation_probability || [];
+
+      const nowMs = Date.now();
+      const maxFutureMs = nowMs + 8 * 3600 * 1000;
+      const slots = [];
+      for (let i = 0; i < times.length; i++) {
+        const tStr = String(times[i]);
+        const ms = new Date(`${tStr}:00+08:00`).getTime();
+        if (!Number.isFinite(ms)) continue;
+        // Include current hour and next 8 hours
+        if (ms + 3600000 < nowMs || ms > maxFutureMs) continue;
+        const mm = Number(precips[i] ?? 0);
+        const prob = probs[i] !== undefined && probs[i] !== null ? Number(probs[i]) : null;
+        let predPct = RainpointService.mmToRainPct(mm);
+        if (predPct === 0 && prob !== null && prob >= 55 && mm >= 0.05) {
+          predPct = 25;
+        }
+        slots.push({
+          from: Math.max(nowMs, ms),
+          to: ms + 3600000,
+          predPct,
+          mm,
+          prob
+        });
+      }
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), slots }));
+      } catch (_) {}
+      return slots;
+    } catch (_) {
+      return [];
+    }
+  }
 
   static PROBE_OPTIONS = [
     { id: "p1_s1", label: "KH Farm Weather Station (Live + Sheet)" },
