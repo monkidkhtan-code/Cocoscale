@@ -21,9 +21,36 @@ class RainpointService {
   }
 
   /**
-   * Fetch 6-hour future rain prediction from Open-Meteo (ECMWF IFS) at the Farm Weather Station coordinates.
+   * Fetch 5-hour future rain prediction directly from KH ClimateSense's Firebase bridge (Radar + winning benchmark model),
+   * falling back to Open-Meteo (winning model or ECCC GEM) if ClimateSense hasn't published recently.
    */
   static async fetchRainForecast(cacheKey = "kh_cocoscale_rain_forecast_v1") {
+    let lat = 3.4162;
+    let lon = 101.2079;
+    let modelId = "gem_global";
+
+    try {
+      const cfgRes = await fetch(`${RainpointService.WEATHER_CONFIG_RTDB_URL}?_cb=${Date.now()}`, { cache: "no-store", credentials: "omit" });
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        if (cfg && Number.isFinite(Number(cfg.lat)) && Number.isFinite(Number(cfg.lon))) {
+          lat = Number(cfg.lat);
+          lon = Number(cfg.lon);
+        }
+        if (cfg?.forecastRain?.model) {
+          modelId = cfg.forecastRain.model;
+        }
+        // Use KH ClimateSense's exact live Radar + Model forecast if updated within the last 45 minutes
+        if (cfg?.forecastRain && Array.isArray(cfg.forecastRain.slots) && (Date.now() - Number(cfg.forecastRain.updatedAt || 0)) < 45 * 60 * 1000) {
+          const slots = cfg.forecastRain.slots.filter((s) => Number.isFinite(Number(s.to)) && Number(s.to) >= Date.now());
+          try {
+            localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), slots }));
+          } catch (_) {}
+          return slots;
+        }
+      }
+    } catch (_) {}
+
     try {
       const rawCache = localStorage.getItem(cacheKey);
       if (rawCache) {
@@ -34,21 +61,8 @@ class RainpointService {
       }
     } catch (_) {}
 
-    let lat = 3.4162;
-    let lon = 101.2079;
     try {
-      const cfgRes = await fetch(RainpointService.WEATHER_CONFIG_RTDB_URL, { cache: "no-store", credentials: "omit" });
-      if (cfgRes.ok) {
-        const cfg = await cfgRes.json();
-        if (cfg && Number.isFinite(Number(cfg.lat)) && Number.isFinite(Number(cfg.lon))) {
-          lat = Number(cfg.lat);
-          lon = Number(cfg.lon);
-        }
-      }
-    } catch (_) {}
-
-    try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation,precipitation_probability&forecast_days=2&timezone=Asia%2FKuala_Lumpur&models=ecmwf_ifs025`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation,precipitation_probability&forecast_days=2&timezone=Asia%2FKuala_Lumpur&models=${encodeURIComponent(modelId)}`;
       const res = await fetch(url, { cache: "no-store", credentials: "omit" });
       if (!res.ok) return [];
       const json = await res.json();
