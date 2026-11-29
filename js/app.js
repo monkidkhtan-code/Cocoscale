@@ -50,7 +50,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.83").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.84").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -1126,7 +1126,7 @@ class CocoScaleApp {
     lcdEl.style.color = lMode === "on" ? "#fde047" : "#94a3b8";
 
     if (battEl) {
-      const pwr = DeviceService.describePowerAndBattery(cloud, rows, this.rainpointSync?.live?.lux ?? null);
+      const pwr = DeviceService.describePowerAndBattery(cloud, rows, this.getStationRainpoint(st)?.live?.lux ?? null);
       battEl.style.color = pwr.color;
       battEl.style.borderColor = `${pwr.color}55`;
       battEl.textContent = pwr.hasData ? pwr.pillLabel : "🔋 --%";
@@ -3684,7 +3684,7 @@ class CocoScaleApp {
     }
 
     // 2. Power Source & Charging Detection
-    const pwr = DeviceService.describePowerAndBattery(cloud, rawRows, this.rainpointSync?.live?.lux ?? null);
+    const pwr = DeviceService.describePowerAndBattery(cloud, rawRows, this.getStationRainpoint(st)?.live?.lux ?? null);
     if (sourceEl) {
       sourceEl.textContent = pwr.sourceLabel;
       sourceEl.style.color = pwr.color;
@@ -4075,7 +4075,7 @@ class CocoScaleApp {
       }
 
       if (battHeadEl) {
-        const pwr = DeviceService.describePowerAndBattery(cloud, rows, this.rainpointSync?.live?.lux ?? null);
+        const pwr = DeviceService.describePowerAndBattery(cloud, rows, this.getStationRainpoint(st)?.live?.lux ?? null);
         battHeadEl.style.color = pwr.color;
         battHeadEl.textContent = pwr.hasData
           ? `${pwr.pillLabel} (${pwr.volt}V)`
