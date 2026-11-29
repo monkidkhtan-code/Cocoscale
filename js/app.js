@@ -50,7 +50,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.82").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.83").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -3837,6 +3837,13 @@ class CocoScaleApp {
 
     const pctData = pts.map((p) => ({ x: p.x, y: p.yPct, volt: p.yVolt }));
     const voltData = pts.filter((p) => p.yVolt !== null).map((p) => ({ x: p.x, y: p.yVolt }));
+    const pctPointColors = pctData.map((p, idx) => {
+      if (idx === 0) return "#34d399";
+      const diff = p.y - pctData[idx - 1].y;
+      if (diff > 0.5) return "#10b981";
+      if (diff < -0.5) return "#f97316";
+      return "#34d399";
+    });
 
     const datasets = [
       {
@@ -3844,12 +3851,32 @@ class CocoScaleApp {
         data: pctData,
         borderColor: "#34d399",
         backgroundColor: "rgba(52, 211, 153, 0.12)",
-        borderWidth: 2.2,
+        borderWidth: 2.3,
         tension: 0.2,
         fill: true,
-        pointRadius: pctData.length > 50 ? 0 : 2.5,
+        pointRadius: pctData.length > 50 ? 0 : 2.8,
+        pointBackgroundColor: pctPointColors,
+        pointBorderColor: pctPointColors,
         pointHoverRadius: 5,
-        yAxisID: "yPct"
+        yAxisID: "yPct",
+        segment: {
+          borderColor: (ctxSeg) => {
+            const y0 = ctxSeg.p0?.parsed?.y;
+            const y1 = ctxSeg.p1?.parsed?.y;
+            if (y0 === undefined || y1 === undefined) return "#34d399";
+            if (y1 > y0 + 0.5) return "#10b981";
+            if (y1 < y0 - 0.5) return "#f97316";
+            return "#34d399";
+          },
+          backgroundColor: (ctxSeg) => {
+            const y0 = ctxSeg.p0?.parsed?.y;
+            const y1 = ctxSeg.p1?.parsed?.y;
+            if (y0 === undefined || y1 === undefined) return "rgba(52, 211, 153, 0.12)";
+            if (y1 > y0 + 0.5) return "rgba(16, 185, 129, 0.16)";
+            if (y1 < y0 - 0.5) return "rgba(249, 115, 22, 0.14)";
+            return "rgba(52, 211, 153, 0.12)";
+          }
+        }
       }
     ];
 
