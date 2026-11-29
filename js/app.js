@@ -51,7 +51,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.85").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.86").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2372,7 +2372,7 @@ class CocoScaleApp {
             c.font = "600 9px 'JetBrains Mono', monospace";
             c.fillStyle = b.isForecast ? "rgba(199, 210, 254, 0.92)" : "rgba(186, 230, 253, 0.88)";
             const lbl = b.isForecast ? `🔮 Pred. ${Math.round(b.peakPct)}%` : `🌧 ${Math.round(b.peakPct)}%`;
-            c.fillText(lbl, px1 + 5, chartArea.top + 26);
+            c.fillText(lbl, px1 + 5, b.isForecast ? chartArea.top + 46 : chartArea.top + 26);
           }
         }
         c.restore();
