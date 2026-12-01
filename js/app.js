@@ -52,7 +52,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.88").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.89").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -3252,8 +3252,41 @@ class CocoScaleApp {
       hr: 7 + idx,
       sumMlHr: 0,
       count: 0,
-      days: new Set()
+      days: new Set(),
+      tMin: Infinity, tMax: -Infinity,
+      lMin: Infinity, lMax: -Infinity,
+      hMin: Infinity, hMax: -Infinity
     }));
+
+    // Collect clean daytime Temp, Light & Humidity ranges per hour from Farm Weather Station
+    for (const wp of rpSeries) {
+      if (wp.ms < cutoffMs) continue;
+      const wDt = new Date(wp.ms);
+      const hr = wDt.getHours();
+      if (hr < 7 || hr > 18) continue;
+      const dk = MoistureEngine.toLocalDayKey(wDt);
+      if (useDayExclusion) {
+        if (rainDaySet.has(dk)) continue;
+      } else if (isInRainWindow(wp.ms)) {
+        continue;
+      }
+      const b = buckets[hr - 7];
+      if (wp.temp !== null && Number.isFinite(Number(wp.temp))) {
+        const tv = Number(wp.temp);
+        if (tv < b.tMin) b.tMin = tv;
+        if (tv > b.tMax) b.tMax = tv;
+      }
+      if (wp.lux !== null && Number.isFinite(Number(wp.lux))) {
+        const lv = Math.round(Number(wp.lux));
+        if (lv < b.lMin) b.lMin = lv;
+        if (lv > b.lMax) b.lMax = lv;
+      }
+      if (wp.humidity !== null && wp.humidity !== undefined && Number.isFinite(Number(wp.humidity))) {
+        const hv = Math.round(Number(wp.humidity));
+        if (hv < b.hMin) b.hMin = hv;
+        if (hv > b.hMax) b.hMax = hv;
+      }
+    }
 
     const usedDays = new Set();
     for (let i = 1; i < rows.length; i++) {
@@ -3296,18 +3329,30 @@ class CocoScaleApp {
       usedDays.add(dk);
     }
 
+    const fmtK = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${v}`);
     const hourlyStats = buckets.map((b) => {
       const avg = b.count > 0 ? Math.round(b.sumMlHr / b.count) : 0;
       const h12 = b.hr % 12 || 12;
       const ampm = b.hr >= 12 ? "PM" : "AM";
       const nextH12 = (b.hr + 1) % 12 || 12;
       const nextAmPm = (b.hr + 1) >= 12 ? "PM" : "AM";
+      const hasT = Number.isFinite(b.tMin) && Number.isFinite(b.tMax);
+      const hasL = Number.isFinite(b.lMin) && Number.isFinite(b.lMax);
+      const hasH = Number.isFinite(b.hMin) && Number.isFinite(b.hMax);
+      const wxParts = [];
+      if (hasT) wxParts.push(`🌡 ${b.tMin.toFixed(1)}–${b.tMax.toFixed(1)}°C`);
+      if (hasL) wxParts.push(`☀ ${fmtK(b.lMin)}–${fmtK(b.lMax)} Lx`);
+      if (hasH) wxParts.push(`💧 ${b.hMin}–${b.hMax}%`);
       return {
         hr: b.hr,
         label: `${h12}:00 ${ampm}`,
         windowLabel: `${h12}:00 ${ampm}–${nextH12}:00 ${nextAmPm}`,
         avgMlHr: avg,
-        count: b.count
+        count: b.count,
+        tRange: hasT ? `${b.tMin.toFixed(1)}–${b.tMax.toFixed(1)} °C` : null,
+        lRange: hasL ? `${b.lMin.toLocaleString()}–${b.lMax.toLocaleString()} Lux` : null,
+        hRange: hasH ? `${b.hMin}–${b.hMax}% RH` : null,
+        wxSummary: wxParts.join(" · ") || "--"
       };
     });
 
@@ -3320,36 +3365,42 @@ class CocoScaleApp {
     const rankByHr = new Map();
     ranked.forEach((item, idx) => rankByHr.set(item.hr, idx + 1));
 
-    const fmtCard = (item, timeElId, metaElId) => {
+    const fmtCard = (item, timeElId, metaElId, wxElId) => {
       const tEl = document.getElementById(timeElId);
       const mEl = document.getElementById(metaElId);
+      const wEl = document.getElementById(wxElId);
       if (!tEl || !mEl) return;
       if (!item) {
         tEl.textContent = "--";
         mEl.textContent = "Need more clean data";
+        if (wEl) wEl.textContent = "--";
         return;
       }
       const mult = dayAvgMlHr > 0 ? (item.avgMlHr / dayAvgMlHr) : 1;
       const pctDiff = dayAvgMlHr > 0 ? Math.round((mult - 1) * 100) : 0;
       tEl.textContent = item.windowLabel;
       mEl.textContent = `${item.avgMlHr} mL/hr (${pctDiff >= 0 ? "+" : ""}${pctDiff}% vs avg · ${mult.toFixed(1)}× drip)`;
+      if (wEl) wEl.textContent = item.wxSummary;
     };
 
-    fmtCard(ranked[0], "tp-rank1-time", "tp-rank1-meta");
-    fmtCard(ranked[1], "tp-rank2-time", "tp-rank2-meta");
-    fmtCard(ranked[2], "tp-rank3-time", "tp-rank3-meta");
+    fmtCard(ranked[0], "tp-rank1-time", "tp-rank1-meta", "tp-rank1-wx");
+    fmtCard(ranked[1], "tp-rank2-time", "tp-rank2-meta", "tp-rank2-wx");
+    fmtCard(ranked[2], "tp-rank3-time", "tp-rank3-meta", "tp-rank3-wx");
 
     const lowElTime = document.getElementById("tp-low-time");
     const lowElMeta = document.getElementById("tp-low-meta");
+    const lowElWx = document.getElementById("tp-low-wx");
     if (lowElTime && lowElMeta) {
       if (ranked.length >= 4) {
         const lowest = [...populated].sort((a, b) => a.avgMlHr - b.avgMlHr).slice(0, 2);
         const lowAvg = Math.round(lowest.reduce((s, x) => s + x.avgMlHr, 0) / lowest.length);
         lowElTime.textContent = lowest.map((x) => x.label.replace(":00 ", "")).join(" & ");
         lowElMeta.textContent = `${lowAvg} mL/hr avg · Cut drip ~${dayAvgMlHr > 0 ? Math.round((1 - lowAvg / dayAvgMlHr) * 100) : 50}%`;
+        if (lowElWx) lowElWx.textContent = lowest[0]?.wxSummary || "--";
       } else {
         lowElTime.textContent = "--";
         lowElMeta.textContent = "Need more clean data";
+        if (lowElWx) lowElWx.textContent = "--";
       }
     }
 
@@ -3433,10 +3484,14 @@ class CocoScaleApp {
                 if (!stItem.count) return [" No clean intervals yet"];
                 const mult = stItem.avgMlHr / dayAvgMlHr;
                 const action = mult >= 1.25 ? "Drip MORE" : (mult <= 0.75 ? "Drip LESS" : "Standard Drip");
-                return [
+                const lines = [
                   ` 💧 Pacing: ${action} (${mult.toFixed(1)}× day avg)`,
                   ` 📊 Based on ${stItem.count} clean interval${stItem.count === 1 ? "" : "s"}`
                 ];
+                if (stItem.tRange) lines.push(` 🌡 Temp: ${stItem.tRange}`);
+                if (stItem.lRange) lines.push(` ☀ Light: ${stItem.lRange}`);
+                if (stItem.hRange) lines.push(` 💧 Humidity: ${stItem.hRange}`);
+                return lines;
               }
             }
           }
