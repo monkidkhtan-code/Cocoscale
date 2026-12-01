@@ -35,6 +35,7 @@ class CocoScaleApp {
     this.rainAnimRaf = null;
     this.rainAnimHasBands = false;
     this.waterBalanceChart = null;
+    this.transpirationChart = null;
     this.wbChartMode = "halfhour"; // 'daily7' | 'daily14' | 'hourly' | 'halfhour'
     this.wbSelectedDay = new Date(_now.getFullYear(), _now.getMonth(), _now.getDate(), 0, 0, 0, 0);
     this.pollTimer = null;
@@ -51,7 +52,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.87").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.88").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -307,6 +308,7 @@ class CocoScaleApp {
         this.wbChartMode = btn.dataset.wbmode || "daily7";
         wbGroup.querySelectorAll(".pill-btn").forEach((b) => b.classList.toggle("active", b === btn));
         this.renderWaterBalanceChart();
+    this.renderTranspirationProfile();
       });
     }
     const btnWbPrev = document.getElementById("btn-wb-day-prev");
@@ -318,6 +320,7 @@ class CocoScaleApp {
         d.setDate(d.getDate() - 1);
         this.wbSelectedDay = d;
         this.renderWaterBalanceChart();
+    this.renderTranspirationProfile();
       });
       btnWbNext.addEventListener("click", () => {
         const today = getLocalMidnight();
@@ -326,11 +329,13 @@ class CocoScaleApp {
         if (next.getTime() <= today.getTime()) {
           this.wbSelectedDay = next;
           this.renderWaterBalanceChart();
+    this.renderTranspirationProfile();
         }
       });
       btnWbLabel.addEventListener("click", () => {
         this.wbSelectedDay = getLocalMidnight();
         this.renderWaterBalanceChart();
+    this.renderTranspirationProfile();
       });
     }
 
@@ -914,6 +919,7 @@ class CocoScaleApp {
     this.renderChart();
     this.renderDetails();
     this.renderWaterBalanceChart();
+    this.renderTranspirationProfile();
     if (window.lucide) window.lucide.createIcons();
   }
 
@@ -2873,6 +2879,7 @@ class CocoScaleApp {
 
     if (this.wbChartMode === "hourly" || this.wbChartMode === "halfhour") {
       this.renderWaterBalanceChart();
+    this.renderTranspirationProfile();
     }
 
     // Telemetry table (latest 80 rows newest first)
@@ -2904,6 +2911,7 @@ class CocoScaleApp {
     if (this.waterBalanceChart) {
       this.waterBalanceChart.destroy();
       this.waterBalanceChart = null;
+    this.transpirationChart = null;
     }
 
     const st = this.getSelectedStation();
@@ -3188,6 +3196,270 @@ class CocoScaleApp {
     });
 
     this.bindChartTouchDismiss(ctx?.canvas);
+  }
+
+  /**
+   * 7-Day Clean Daytime Transpiration & Drip-Pacing Profile (7 AM - 7 PM).
+   * Excludes night hours, rain days (or rainy intervals if <2 dry days), and high-saturation (>92% FC) drainage.
+   */
+  renderTranspirationProfile() {
+    const canvas = document.getElementById("transpiration-profile-chart");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    const st = this.getSelectedStation();
+    const analysis = this.stationData[st.id]?.analysis;
+    const rows = analysis?.enrichedRows || [];
+    const subEl = document.getElementById("tp-profile-sub");
+    const badgeEl = document.getElementById("tp-clean-days-badge");
+    const adviceEl = document.getElementById("tp-pacing-advice");
+
+    if (this.transpirationChart) {
+      this.transpirationChart.destroy();
+      this.transpirationChart = null;
+    }
+
+    if (rows.length < 4) {
+      if (subEl) subEl.textContent = "Awaiting 7-day scale readings...";
+      return;
+    }
+
+    const nowMs = Date.now();
+    const cutoffMs = nowMs - 7 * 24 * 3600 * 1000;
+    const rpSeries = this.getStationRainpoint(st)?.series || [];
+    const rpStates = this.computeRainStates(rpSeries);
+
+    const rainCountByDay = new Map();
+    const rainWindows = [];
+    for (let i = 0; i < rpSeries.length; i++) {
+      const p = rpSeries[i];
+      if (p.ms < cutoffMs) continue;
+      if (rpStates[i] === "active" && Number(p.rainPct) >= 25) {
+        const dk = MoistureEngine.toLocalDayKey(p.ts);
+        rainCountByDay.set(dk, (rainCountByDay.get(dk) || 0) + 1);
+        rainWindows.push({ from: p.ms - 45 * 60000, to: p.ms + 45 * 60000 });
+      }
+    }
+    const rainDaySet = new Set([...rainCountByDay.entries()].filter(([, c]) => c >= 2).map(([k]) => k));
+    const allWeekDays = new Set(rows.filter((r) => r.ts.getTime() >= cutoffMs).map((r) => MoistureEngine.toLocalDayKey(r.ts)));
+    const dryDayCount = [...allWeekDays].filter((d) => !rainDaySet.has(d)).length;
+    const useDayExclusion = dryDayCount >= 2;
+
+    const isInRainWindow = (ms) => rainWindows.some((w) => ms >= w.from && ms <= w.to);
+    const refM = MoistureEngine.computeReadingMetrics(st.calibration.fieldCapacityKg, st.calibration);
+
+    // 12 daytime hour buckets: 7 (7 AM) .. 18 (6 PM)
+    const buckets = Array.from({ length: 12 }, (_, idx) => ({
+      hr: 7 + idx,
+      sumMlHr: 0,
+      count: 0,
+      days: new Set()
+    }));
+
+    const usedDays = new Set();
+    for (let i = 1; i < rows.length; i++) {
+      const prev = rows[i - 1];
+      const curr = rows[i];
+      const t1 = prev.ts.getTime();
+      const t2 = curr.ts.getTime();
+      if (t1 < cutoffMs) continue;
+
+      const dtHr = (t2 - t1) / 3600000;
+      if (dtHr < 0.15 || dtHr > 1.5) continue;
+
+      const midMs = (t1 + t2) / 2;
+      const midDt = new Date(midMs);
+      const hr = midDt.getHours();
+      if (hr < 7 || hr > 18) continue; // Daytime active-root window only
+
+      const dk = MoistureEngine.toLocalDayKey(midDt);
+      if (useDayExclusion) {
+        if (rainDaySet.has(dk)) continue;
+      } else if (isInRainWindow(t1) || isInRainWindow(t2)) {
+        continue;
+      }
+
+      // Disregard high-saturation free-drainage (>92% moisture or near 100% FC)
+      if (prev.moisturePct > 92 || curr.moisturePct > 92 || prev.weightKg >= (refM.fieldCapacityRawKg - 0.05)) {
+        continue;
+      }
+
+      // Skip irrigation/rain gains and mechanical shifts (>450 mL/hr)
+      const deltaKg = prev.weightKg - curr.weightKg;
+      if (deltaKg < -0.005) continue;
+      const lossMlHr = Math.max(0, (deltaKg * 1000) / dtHr);
+      if (lossMlHr > 450) continue;
+
+      const b = buckets[hr - 7];
+      b.sumMlHr += lossMlHr;
+      b.count += 1;
+      b.days.add(dk);
+      usedDays.add(dk);
+    }
+
+    const hourlyStats = buckets.map((b) => {
+      const avg = b.count > 0 ? Math.round(b.sumMlHr / b.count) : 0;
+      const h12 = b.hr % 12 || 12;
+      const ampm = b.hr >= 12 ? "PM" : "AM";
+      const nextH12 = (b.hr + 1) % 12 || 12;
+      const nextAmPm = (b.hr + 1) >= 12 ? "PM" : "AM";
+      return {
+        hr: b.hr,
+        label: `${h12}:00 ${ampm}`,
+        windowLabel: `${h12}:00 ${ampm}–${nextH12}:00 ${nextAmPm}`,
+        avgMlHr: avg,
+        count: b.count
+      };
+    });
+
+    const populated = hourlyStats.filter((x) => x.count > 0);
+    const totalDayMl = populated.reduce((s, x) => s + x.avgMlHr, 0);
+    const dayAvgMlHr = populated.length > 0 ? Math.round(totalDayMl / populated.length) : 0;
+
+    // Rank hours descending by transpiration rate
+    const ranked = [...populated].sort((a, b) => b.avgMlHr - a.avgMlHr);
+    const rankByHr = new Map();
+    ranked.forEach((item, idx) => rankByHr.set(item.hr, idx + 1));
+
+    const fmtCard = (item, timeElId, metaElId) => {
+      const tEl = document.getElementById(timeElId);
+      const mEl = document.getElementById(metaElId);
+      if (!tEl || !mEl) return;
+      if (!item) {
+        tEl.textContent = "--";
+        mEl.textContent = "Need more clean data";
+        return;
+      }
+      const mult = dayAvgMlHr > 0 ? (item.avgMlHr / dayAvgMlHr) : 1;
+      const pctDiff = dayAvgMlHr > 0 ? Math.round((mult - 1) * 100) : 0;
+      tEl.textContent = item.windowLabel;
+      mEl.textContent = `${item.avgMlHr} mL/hr (${pctDiff >= 0 ? "+" : ""}${pctDiff}% vs avg · ${mult.toFixed(1)}× drip)`;
+    };
+
+    fmtCard(ranked[0], "tp-rank1-time", "tp-rank1-meta");
+    fmtCard(ranked[1], "tp-rank2-time", "tp-rank2-meta");
+    fmtCard(ranked[2], "tp-rank3-time", "tp-rank3-meta");
+
+    const lowElTime = document.getElementById("tp-low-time");
+    const lowElMeta = document.getElementById("tp-low-meta");
+    if (lowElTime && lowElMeta) {
+      if (ranked.length >= 4) {
+        const lowest = [...populated].sort((a, b) => a.avgMlHr - b.avgMlHr).slice(0, 2);
+        const lowAvg = Math.round(lowest.reduce((s, x) => s + x.avgMlHr, 0) / lowest.length);
+        lowElTime.textContent = lowest.map((x) => x.label.replace(":00 ", "")).join(" & ");
+        lowElMeta.textContent = `${lowAvg} mL/hr avg · Cut drip ~${dayAvgMlHr > 0 ? Math.round((1 - lowAvg / dayAvgMlHr) * 100) : 50}%`;
+      } else {
+        lowElTime.textContent = "--";
+        lowElMeta.textContent = "Need more clean data";
+      }
+    }
+
+    if (badgeEl) {
+      badgeEl.textContent = `${usedDays.size} clean day${usedDays.size === 1 ? "" : "s"}`;
+    }
+    if (subEl) {
+      const modeNote = useDayExclusion
+        ? `Excluded ${rainDaySet.size} rain day${rainDaySet.size === 1 ? "" : "s"} & >92% saturation`
+        : `Rainy week (${rainDaySet.size} rain days): excluded rainy hours ±45m & >92% saturation`;
+      subEl.textContent = `Daytime active roots (7 AM–7 PM) · ${modeNote} · Avg ${dayAvgMlHr} mL/hr`;
+    }
+    if (adviceEl) {
+      if (ranked.length >= 3 && totalDayMl > 0) {
+        const top3Sum = ranked[0].avgMlHr + ranked[1].avgMlHr + ranked[2].avgMlHr;
+        const top3Share = Math.round((top3Sum / totalDayMl) * 100);
+        adviceEl.innerHTML = `<strong>💡 Drip Pacing Tip:</strong> Your top 3 peak hours (<strong>${ranked[0].label}</strong>, <strong>${ranked[1].label}</strong>, <strong>${ranked[2].label}</strong>) consume <strong>${top3Share}%</strong> of total daytime water (${top3Sum} of ${totalDayMl} mL/day). Pre-load heavier shots right before/during <strong>${ranked[0].windowLabel}</strong> (${ranked[0].avgMlHr} mL/hr) so dry-back doesn't fall behind, and taper off in low-uptake hours.`;
+      } else {
+        adviceEl.textContent = "Keep logging clean daytime intervals — peak rankings will sharpen automatically over the week.";
+      }
+    }
+
+    const barColors = hourlyStats.map((x) => {
+      const r = rankByHr.get(x.hr);
+      if (!x.count) return "rgba(148, 163, 184, 0.15)";
+      if (r === 1) return "rgba(249, 115, 22, 0.85)";
+      if (r === 2 || r === 3) return "rgba(251, 191, 36, 0.82)";
+      if (x.avgMlHr >= dayAvgMlHr) return "rgba(16, 185, 129, 0.78)";
+      return "rgba(56, 189, 248, 0.65)";
+    });
+    const borderColors = hourlyStats.map((x) => {
+      const r = rankByHr.get(x.hr);
+      if (!x.count) return "rgba(148, 163, 184, 0.25)";
+      if (r === 1) return "#fb923c";
+      if (r === 2 || r === 3) return "#fde047";
+      if (x.avgMlHr >= dayAvgMlHr) return "#34d399";
+      return "#38bdf8";
+    });
+
+    const ctx = canvas.getContext("2d");
+    this.transpirationChart = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: hourlyStats.map((x) => x.label),
+        datasets: [
+          {
+            label: "Avg Transpiration (mL/hr)",
+            data: hourlyStats.map((x) => x.avgMlHr),
+            backgroundColor: barColors,
+            borderColor: borderColors,
+            borderWidth: 1.4,
+            borderRadius: 5
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", axis: "x", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            position: "smartTopEdge",
+            backgroundColor: "rgba(6, 20, 15, 0.94)",
+            borderColor: "rgba(45, 212, 191, 0.35)",
+            borderWidth: 1,
+            padding: 7,
+            titleFont: { family: "'JetBrains Mono', monospace", size: 10.5, weight: "700" },
+            bodyFont: { family: "'Plus Jakarta Sans', sans-serif", size: 10.5 },
+            callbacks: {
+              title: (items) => {
+                if (!items.length) return "";
+                const item = hourlyStats[items[0].dataIndex];
+                const r = rankByHr.get(item.hr);
+                return `${item.windowLabel}${r ? ` (Rank #${r})` : ""}`;
+              },
+              label: (item) => ` ☀️ Uptake: ${item.parsed.y} mL/hr`,
+              afterBody: (items) => {
+                if (!items.length || !dayAvgMlHr) return [];
+                const stItem = hourlyStats[items[0].dataIndex];
+                if (!stItem.count) return [" No clean intervals yet"];
+                const mult = stItem.avgMlHr / dayAvgMlHr;
+                const action = mult >= 1.25 ? "Drip MORE" : (mult <= 0.75 ? "Drip LESS" : "Standard Drip");
+                return [
+                  ` 💧 Pacing: ${action} (${mult.toFixed(1)}× day avg)`,
+                  ` 📊 Based on ${stItem.count} clean interval${stItem.count === 1 ? "" : "s"}`
+                ];
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: "#9bb8a5", font: { family: "'JetBrains Mono'", size: 10 }, minRotation: 35, maxRotation: 35 },
+            grid: { display: false }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: "#9bb8a5",
+              font: { family: "'JetBrains Mono'", size: 10 },
+              callback: (v) => `${Number(v)} mL/hr`
+            },
+            grid: { color: "rgba(148, 163, 184, 0.08)" }
+          }
+        }
+      }
+    });
+
+    this.bindChartTouchDismiss(canvas);
   }
 
   setCurrentAsFieldCapacity() {
