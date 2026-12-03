@@ -24,18 +24,18 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 
-  <link rel="stylesheet" href="css/styles.css?v=1.9.90">
+  <link rel="stylesheet" href="css/styles.css?v=1.9.93">
 </head>
 <body>
   <div class="app-shell">
     <!-- Top Header (Compact) -->
     <header class="top-bar">
       <div class="brand-wrap">
-        <img src="assets/logo-mark.png?v=1.9.90" alt="KH CocoScale Logo" class="brand-icon">
+        <img src="assets/logo-mark.png?v=1.9.93" alt="KH CocoScale Logo" class="brand-icon">
         <div>
           <div class="brand-title">
             <span>KH CocoScale</span>
-            <span class="version-badge mono" style="font-size:0.68rem; padding:0.12rem 0.42rem;">v1.9.90</span>
+            <span class="version-badge mono" style="font-size:0.68rem; padding:0.12rem 0.42rem;">v1.9.93</span>
           </div>
           <div class="brand-sub">Cocopeat Moisture Monitoring System</div>
         </div>
@@ -87,6 +87,7 @@
           <span id="drip-decision-badge-icon">🛑</span>
           <span id="drip-decision-badge-text">HOLD DRIP</span>
         </div>
+        <button id="btn-drip-rules" class="btn-drip-rules" type="button" title="Adjust Drip Advisory Rules">⚙ Rules</button>
         <div id="drip-decision-summary" class="drip-decision-summary">
           Evaluating...
         </div>
@@ -115,6 +116,14 @@
             <span id="drip-rule-light-lbl" class="drip-rule-lbl">Light</span>
           </div>
           <span id="drip-rule-light-val" class="drip-rule-val mono">-- Lx</span>
+        </div>
+
+        <div id="drip-rule-rain" class="drip-rule-chip pass">
+          <div class="drip-rule-top">
+            <span class="drip-rule-icon">✓</span>
+            <span id="drip-rule-rain-lbl" class="drip-rule-lbl">No Rain 1h</span>
+          </div>
+          <span id="drip-rule-rain-val" class="drip-rule-val mono">Clear</span>
         </div>
       </div>
     </section>
@@ -562,6 +571,64 @@
             <button type="button" class="btn btn-sm" data-yrange-preset="bag" style="padding:0.2rem 0.5rem; font-size:0.7rem; border-color:rgba(56,189,248,0.4); color:#38bdf8;">Match Bag (Dry–FC)</button>
           </div>
         </div>
+
+        <!-- Secondary Readings Y-Axis Settings (Moisture %, Temp °C, Light Lux) -->
+        <div style="margin-top:0.65rem; padding-top:0.65rem; border-top:1px dashed rgba(148,163,184,0.16); display:flex; flex-direction:column; gap:0.5rem;">
+          <!-- Moisture (%) -->
+          <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+            <span style="font-size:0.74rem; font-weight:700; color:#5eead4; min-width:96px;">💧 Moisture (%):</span>
+            <div class="segmented-control" id="chart-ymoist-mode-group" style="padding:2px;">
+              <button type="button" class="seg-btn" data-ymoist-mode="adaptive" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Adaptive</button>
+              <button type="button" class="seg-btn active" data-ymoist-mode="fixed" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Range</button>
+            </div>
+            <div id="chart-ymoist-fixed-controls" style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+              <label for="chart-ymoist-min-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Min:</label>
+              <input type="number" id="chart-ymoist-min-input" step="5" value="0" class="mono" style="width:68px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">%</span>
+              <label for="chart-ymoist-max-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Max:</label>
+              <input type="number" id="chart-ymoist-max-input" step="5" value="110" class="mono" style="width:68px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">%</span>
+            </div>
+          </div>
+
+          <!-- Temp (°C) -->
+          <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+            <span style="font-size:0.74rem; font-weight:700; color:#fb923c; min-width:96px;">🌡️ Temp (°C):</span>
+            <div class="segmented-control" id="chart-ytemp-mode-group" style="padding:2px;">
+              <button type="button" class="seg-btn active" data-ytemp-mode="adaptive" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Adaptive</button>
+              <button type="button" class="seg-btn" data-ytemp-mode="fixed" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Range</button>
+            </div>
+            <div id="chart-ytemp-fixed-controls" style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+              <label for="chart-ytemp-min-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Min:</label>
+              <input type="number" id="chart-ytemp-min-input" step="1" value="20" class="mono" style="width:68px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">°C</span>
+              <label for="chart-ytemp-max-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Max:</label>
+              <input type="number" id="chart-ytemp-max-input" step="1" value="42" class="mono" style="width:68px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">°C</span>
+            </div>
+          </div>
+
+          <!-- Light (Lux) -->
+          <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+            <span style="font-size:0.74rem; font-weight:700; color:#facc15; min-width:96px;">☀️ Light (Lux):</span>
+            <div class="segmented-control" id="chart-ylux-mode-group" style="padding:2px;">
+              <button type="button" class="seg-btn active" data-ylux-mode="adaptive" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Adaptive</button>
+              <button type="button" class="seg-btn" data-ylux-mode="fixed" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Range</button>
+            </div>
+            <div id="chart-ylux-fixed-controls" style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+              <label for="chart-ylux-min-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Min:</label>
+              <input type="number" id="chart-ylux-min-input" step="500" value="0" class="mono" style="width:74px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">lx</span>
+              <label for="chart-ylux-max-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Max:</label>
+              <input type="number" id="chart-ylux-max-input" step="500" value="35000" class="mono" style="width:78px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">lx</span>
+            </div>
+
+            <button type="button" id="btn-apply-all-chart-scales" class="btn btn-primary btn-sm" style="margin-left:auto; padding:0.28rem 0.75rem; font-size:0.73rem;">
+              💾 Save All Ranges
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="chart-canvas-wrap">
@@ -755,7 +822,7 @@
           <div>
             <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
               <span style="font-weight:800; font-size:0.9rem; color:var(--text-primary);">KH CocoScale</span>
-              <span class="version-badge mono">App v1.9.90 · ESP32 FW v2.18</span>
+              <span class="version-badge mono">App v1.9.93 · ESP32 FW v2.18</span>
               <div id="sync-status-pill" class="sync-pill" style="padding:0.2rem 0.55rem; font-size:0.71rem;">
                 <span class="sync-dot"></span>
                 <span id="sync-status-text">Connecting...</span>
@@ -1483,14 +1550,76 @@ function respond(obj, callback) {
     </div>
   </div>
 
+  <!-- Drip Decision Rules Modal (Cross-device Firebase synced) -->
+  <div id="modal-drip-rules" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title">⚙ Drip Advisory Rules</div>
+          <div style="font-size:0.75rem; color:var(--text-secondary);">Saved to Firebase so desktop &amp; mobile always match</div>
+        </div>
+        <button type="button" class="modal-close" data-close="modal-drip-rules">✕</button>
+      </div>
+      <form id="form-drip-rules" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.75rem; margin-top:0.5rem;">
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Morning Cutoff (Hour 0–23)</label>
+          <input id="dr-morning-hr" type="number" min="5" max="12" step="1" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Morning Max Weight (kg)</label>
+          <input id="dr-morning-kg" type="number" min="1" max="20" step="0.05" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Evening Target Hour (0–23)</label>
+          <input id="dr-evening-hr" type="number" min="14" max="22" step="1" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Target Dry-Back (%)</label>
+          <input id="dr-target-db" type="number" min="5" max="75" step="1" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Min Evening Odds (%)</label>
+          <input id="dr-min-odds" type="number" min="10" max="95" step="5" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Min Shot Buffer (mL)</label>
+          <input id="dr-shot-ml" type="number" min="10" max="500" step="10" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Min Temperature (°C)</label>
+          <input id="dr-min-temp" type="number" min="15" max="40" step="0.5" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Min Light (Lux)</label>
+          <input id="dr-min-lux" type="number" min="0" max="50000" step="50" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Rain Hold Window (Hrs, 0=Off)</label>
+          <input id="dr-rain-hrs" type="number" min="0" max="6" step="0.5" class="input-field" style="width:100%;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:0.74rem; color:var(--text-secondary); margin-bottom:4px;">Rain Hold Min (%)</label>
+          <input id="dr-rain-pct" type="number" min="10" max="90" step="5" class="input-field" style="width:100%;" />
+        </div>
+        <div style="grid-column:1 / -1; display:flex; justify-content:space-between; gap:0.6rem; margin-top:0.4rem;">
+          <button type="button" id="btn-reset-drip-rules" class="btn btn-sm">Reset Defaults</button>
+          <div style="display:flex; gap:0.5rem;">
+            <button type="button" class="btn btn-sm" data-close="modal-drip-rules">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm">Save &amp; Sync</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" style="position:fixed; bottom:1.25rem; right:1.25rem; background:#0f172a; border:1px solid rgba(45,212,191,0.45); color:#f1f5f9; padding:0.65rem 1rem; border-radius:10px; font-size:0.82rem; font-weight:600; box-shadow:0 12px 30px rgba(0,0,0,0.5); opacity:0; pointer-events:none; transition:opacity 0.22s ease; z-index:200;"></div>
 
-  <script src="js/config.js?v=1.9.90"></script>
-  <script src="js/moistureEngine.js?v=1.9.90"></script>
-  <script src="js/sheetsService.js?v=1.9.90"></script>
-  <script src="js/rainpointService.js?v=1.9.90"></script>
-  <script src="js/deviceService.js?v=1.9.90"></script>
-  <script src="js/app.js?v=1.9.90"></script>
+  <script src="js/config.js?v=1.9.93"></script>
+  <script src="js/moistureEngine.js?v=1.9.93"></script>
+  <script src="js/sheetsService.js?v=1.9.93"></script>
+  <script src="js/rainpointService.js?v=1.9.93"></script>
+  <script src="js/deviceService.js?v=1.9.93"></script>
+  <script src="js/app.js?v=1.9.93"></script>
 </body>
 </html>

@@ -20,6 +20,15 @@ class CocoScaleApp {
     this.chartYMode = this.config.chartYScale?.mode || "adaptive"; // 'adaptive' | 'fixed'
     this.chartYMinKg = Number.isFinite(Number(this.config.chartYScale?.minKg)) ? Number(this.config.chartYScale.minKg) : 2.0;
     this.chartYMaxKg = Number.isFinite(Number(this.config.chartYScale?.maxKg)) ? Number(this.config.chartYScale.maxKg) : 9.0;
+    this.chartMoistYMode = this.config.chartYScale?.moistMode || "fixed"; // 'adaptive' | 'fixed'
+    this.chartMoistYMinPct = Number.isFinite(Number(this.config.chartYScale?.moistMinPct)) ? Number(this.config.chartYScale.moistMinPct) : 0;
+    this.chartMoistYMaxPct = Number.isFinite(Number(this.config.chartYScale?.moistMaxPct)) ? Number(this.config.chartYScale.moistMaxPct) : 110;
+    this.chartTempYMode = this.config.chartYScale?.tempMode || "adaptive"; // 'adaptive' | 'fixed'
+    this.chartTempYMinC = Number.isFinite(Number(this.config.chartYScale?.tempMinC)) ? Number(this.config.chartYScale.tempMinC) : 20;
+    this.chartTempYMaxC = Number.isFinite(Number(this.config.chartYScale?.tempMaxC)) ? Number(this.config.chartYScale.tempMaxC) : 42;
+    this.chartLuxYMode = this.config.chartYScale?.luxMode || "adaptive"; // 'adaptive' | 'fixed'
+    this.chartLuxYMin = Number.isFinite(Number(this.config.chartYScale?.luxMin)) ? Number(this.config.chartYScale.luxMin) : 0;
+    this.chartLuxYMax = Number.isFinite(Number(this.config.chartYScale?.luxMax)) ? Number(this.config.chartYScale.luxMax) : 35000;
     this.showLuxOverlay = this.config.chartPrefs?.showLux !== undefined ? Boolean(this.config.chartPrefs.showLux) : true;
     this.showTempOverlay = this.config.chartPrefs?.showTemp !== undefined ? Boolean(this.config.chartPrefs.showTemp) : true;
     this.showRainOverlay = this.config.chartPrefs?.showRain !== undefined ? Boolean(this.config.chartPrefs.showRain) : true;
@@ -52,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.90").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.93").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -483,6 +492,82 @@ class CocoScaleApp {
         this.showToast(`Locked graph weight range to ${this.chartYMinKg.toFixed(1)} – ${this.chartYMaxKg.toFixed(1)} kg`);
       });
     }
+    const bindSecondaryYAxisMode = (groupId, dataAttr, modeProp, minId, maxId, minProp, maxProp, label, unit, decimals) => {
+      const grp = document.getElementById(groupId);
+      if (!grp) return;
+      grp.addEventListener("click", (e) => {
+        const btn = e.target.closest(".seg-btn");
+        if (!btn) return;
+        const mode = btn.dataset[dataAttr];
+        if (mode !== "adaptive" && mode !== "fixed") return;
+        if (mode === "fixed") {
+          const minVal = parseFloat(document.getElementById(minId)?.value);
+          const maxVal = parseFloat(document.getElementById(maxId)?.value);
+          if (!isNaN(minVal) && !isNaN(maxVal) && maxVal > minVal) {
+            this[minProp] = Number(minVal.toFixed(decimals));
+            this[maxProp] = Number(maxVal.toFixed(decimals));
+          }
+        }
+        this[modeProp] = mode;
+        this.saveChartYScaleSettings();
+        this.syncChartScalePanelUI();
+        this.renderChart();
+        this.showToast(
+          mode === "adaptive"
+            ? `${label} Y-axis set to Adaptive`
+            : `${label} Y-axis locked to ${this[minProp].toFixed(decimals)}–${this[maxProp].toFixed(decimals)}${unit}`
+        );
+      });
+    };
+    bindSecondaryYAxisMode("chart-ymoist-mode-group", "ymoistMode", "chartMoistYMode", "chart-ymoist-min-input", "chart-ymoist-max-input", "chartMoistYMinPct", "chartMoistYMaxPct", "Moisture", "%", 0);
+    bindSecondaryYAxisMode("chart-ytemp-mode-group", "ytempMode", "chartTempYMode", "chart-ytemp-min-input", "chart-ytemp-max-input", "chartTempYMinC", "chartTempYMaxC", "Temp", "°C", 0);
+    bindSecondaryYAxisMode("chart-ylux-mode-group", "yluxMode", "chartLuxYMode", "chart-ylux-min-input", "chart-ylux-max-input", "chartLuxYMin", "chartLuxYMax", "Light", " lx", 0);
+
+    const btnApplyAllScales = document.getElementById("btn-apply-all-chart-scales");
+    if (btnApplyAllScales) {
+      btnApplyAllScales.addEventListener("click", () => {
+        const wMin = parseFloat(document.getElementById("chart-y-min-input")?.value);
+        const wMax = parseFloat(document.getElementById("chart-y-max-input")?.value);
+        const mMin = parseFloat(document.getElementById("chart-ymoist-min-input")?.value);
+        const mMax = parseFloat(document.getElementById("chart-ymoist-max-input")?.value);
+        const tMin = parseFloat(document.getElementById("chart-ytemp-min-input")?.value);
+        const tMax = parseFloat(document.getElementById("chart-ytemp-max-input")?.value);
+        const lMin = parseFloat(document.getElementById("chart-ylux-min-input")?.value);
+        const lMax = parseFloat(document.getElementById("chart-ylux-max-input")?.value);
+
+        if (isNaN(wMin) || isNaN(wMax) || wMax <= wMin) {
+          this.showToast("Weight Max must be greater than Min.");
+          return;
+        }
+        if (isNaN(mMin) || isNaN(mMax) || mMax <= mMin) {
+          this.showToast("Moisture Max must be greater than Min.");
+          return;
+        }
+        if (isNaN(tMin) || isNaN(tMax) || tMax <= tMin) {
+          this.showToast("Temp Max must be greater than Min.");
+          return;
+        }
+        if (isNaN(lMin) || isNaN(lMax) || lMax <= lMin) {
+          this.showToast("Light Max must be greater than Min.");
+          return;
+        }
+
+        this.chartYMinKg = Number(wMin.toFixed(2));
+        this.chartYMaxKg = Number(wMax.toFixed(2));
+        this.chartMoistYMinPct = Number(mMin.toFixed(0));
+        this.chartMoistYMaxPct = Number(mMax.toFixed(0));
+        this.chartTempYMinC = Number(tMin.toFixed(1));
+        this.chartTempYMaxC = Number(tMax.toFixed(1));
+        this.chartLuxYMin = Math.max(0, Math.round(lMin));
+        this.chartLuxYMax = Math.round(lMax);
+
+        this.saveChartYScaleSettings();
+        this.syncChartScalePanelUI();
+        this.renderChart();
+        this.showToast("Saved all Y-axis range settings.");
+      });
+    }
+
     document.querySelectorAll("[data-yrange-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const preset = btn.dataset.yrangePreset;
@@ -549,6 +634,22 @@ class CocoScaleApp {
     const btnFetchLive = document.getElementById("btn-fetch-live-scale");
     if (btnFetchLive) {
       btnFetchLive.addEventListener("click", () => this.fetchLiveWeightForCalibration());
+    }
+
+    const btnDripRules = document.getElementById("btn-drip-rules");
+    if (btnDripRules) {
+      btnDripRules.addEventListener("click", () => this.openDripRulesModal());
+    }
+    const formDripRules = document.getElementById("form-drip-rules");
+    if (formDripRules) {
+      formDripRules.addEventListener("submit", (e) => {
+        e.preventDefault();
+        this.saveDripRulesForm();
+      });
+    }
+    const btnResetDripRules = document.getElementById("btn-reset-drip-rules");
+    if (btnResetDripRules) {
+      btnResetDripRules.addEventListener("click", () => this.resetDripRules());
     }
 
     // Station Manager events
@@ -844,6 +945,33 @@ class CocoScaleApp {
       if (Number.isFinite(Number(cal.chartYMaxKg)) && Number(cal.chartYMaxKg) > this.chartYMinKg) {
         this.chartYMaxKg = Number(cal.chartYMaxKg);
       }
+      if (cal.chartMoistYMode === "fixed" || cal.chartMoistYMode === "adaptive") {
+        this.chartMoistYMode = cal.chartMoistYMode;
+      }
+      if (Number.isFinite(Number(cal.chartMoistYMinPct))) {
+        this.chartMoistYMinPct = Number(cal.chartMoistYMinPct);
+      }
+      if (Number.isFinite(Number(cal.chartMoistYMaxPct)) && Number(cal.chartMoistYMaxPct) > this.chartMoistYMinPct) {
+        this.chartMoistYMaxPct = Number(cal.chartMoistYMaxPct);
+      }
+      if (cal.chartTempYMode === "fixed" || cal.chartTempYMode === "adaptive") {
+        this.chartTempYMode = cal.chartTempYMode;
+      }
+      if (Number.isFinite(Number(cal.chartTempYMinC))) {
+        this.chartTempYMinC = Number(cal.chartTempYMinC);
+      }
+      if (Number.isFinite(Number(cal.chartTempYMaxC)) && Number(cal.chartTempYMaxC) > this.chartTempYMinC) {
+        this.chartTempYMaxC = Number(cal.chartTempYMaxC);
+      }
+      if (cal.chartLuxYMode === "fixed" || cal.chartLuxYMode === "adaptive") {
+        this.chartLuxYMode = cal.chartLuxYMode;
+      }
+      if (Number.isFinite(Number(cal.chartLuxYMin))) {
+        this.chartLuxYMin = Number(cal.chartLuxYMin);
+      }
+      if (Number.isFinite(Number(cal.chartLuxYMax)) && Number(cal.chartLuxYMax) > this.chartLuxYMin) {
+        this.chartLuxYMax = Number(cal.chartLuxYMax);
+      }
       if (cal.chartShowLux !== undefined) {
         this.showLuxOverlay = Boolean(cal.chartShowLux);
       }
@@ -859,7 +987,16 @@ class CocoScaleApp {
       this.config.chartYScale = {
         mode: this.chartYMode,
         minKg: this.chartYMinKg,
-        maxKg: this.chartYMaxKg
+        maxKg: this.chartYMaxKg,
+        moistMode: this.chartMoistYMode,
+        moistMinPct: this.chartMoistYMinPct,
+        moistMaxPct: this.chartMoistYMaxPct,
+        tempMode: this.chartTempYMode,
+        tempMinC: this.chartTempYMinC,
+        tempMaxC: this.chartTempYMaxC,
+        luxMode: this.chartLuxYMode,
+        luxMin: this.chartLuxYMin,
+        luxMax: this.chartLuxYMax
       };
       // Apply cross-device 6PM projection prefs from Firebase if available
       const activePlotKey = this.getSelectedStation()?.deviceControl?.plotKey;
@@ -871,6 +1008,16 @@ class CocoScaleApp {
         }
         if (cloudAppPrefs.showDryBackProj !== undefined) {
           this.showDryBackProj = Boolean(cloudAppPrefs.showDryBackProj);
+        }
+        if (cloudAppPrefs.dripRules && typeof cloudAppPrefs.dripRules === "object") {
+          this.config.dripRules = {
+            ...(this.config.dripRules || {}),
+            ...cloudAppPrefs.dripRules
+          };
+          const stSel = this.getSelectedStation();
+          if (stSel && Number(cloudAppPrefs.dripRules.morningDryBackMaxKg) > 0) {
+            stSel.calibration.morningDryBackMaxKg = Number(cloudAppPrefs.dripRules.morningDryBackMaxKg);
+          }
         }
       }
 
@@ -1554,18 +1701,18 @@ class CocoScaleApp {
     const cal = st.calibration || {};
     const now = new Date();
     const hr = now.getHours();
-    const defaultDryBackPct = Math.max(5, Math.min(75, Math.round(100 - (Number(cal.irrigateTriggerPct) || 65))));
-    const targetDryBackPct = this.targetDryBack6PmPct !== null ? this.targetDryBack6PmPct : defaultDryBackPct;
+    const rules = this.getDripRules(cal);
+    const targetDryBackPct = rules.targetDryBack6PmPct;
     const targetMoisturePct = 100 - targetDryBackPct;
     const waterCapKg = Math.max(0.1, m.waterCapacityKg);
     const tareKg = m.fieldCapacityRawKg - waterCapKg;
     const target6PmKg = tareKg + waterCapKg * (targetMoisturePct / 100);
-    const target6PmMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 18, 0, 0, 0).getTime();
+    const target6PmMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), rules.eveningTargetHr, 0, 0, 0).getTime();
     const rawRateMl = analysis?.dryingRateMlPerHr || 0;
     const rateKgPerHr = rawRateMl >= 20 ? rawRateMl / 1000 : 0.085;
     const projStats = this.integrateDryBackStats(now.getTime(), target6PmMs, rateKgPerHr, st.id);
     const proj6PmKg = Math.max(tareKg, m.rawWeightKg - projStats.meanKg);
-    const minShotKg = 0.06; // 60 mL minimum shot buffer when checking 6 PM dry-back odds
+    const minShotKg = rules.minShotBufferMl / 1000;
     const sigmaKg = Math.max(0.025, projStats.stdKg);
     const zIfDrip = (target6PmKg - (proj6PmKg + minShotKg)) / sigmaKg;
     const chanceIfDripPct = Math.max(1, Math.min(99, Math.round(100 / (1 + Math.exp(-1.7 * zIfDrip)))));
@@ -1575,8 +1722,8 @@ class CocoScaleApp {
     let weightChipTitle = "";
     let weightHoldReason = "";
 
-    if (hr < 9) {
-      const morningMaxKg = (Number(cal.morningDryBackMaxKg) > 0) ? Number(cal.morningDryBackMaxKg) : 5.10;
+    if (hr < rules.morningCutoffHr) {
+      const morningMaxKg = rules.morningDryBackMaxKg;
       if (m.rawWeightKg <= morningMaxKg) {
         isDryBackReached = true;
         weightChipLbl = "🌱 Morning OK";
@@ -1585,10 +1732,11 @@ class CocoScaleApp {
         isDryBackReached = false;
         weightChipLbl = "💧 Morning Hold";
         const diffMl = Math.round((m.rawWeightKg - morningMaxKg) * 1000);
-        weightChipTitle = `Morning dry-back hold before 9:00 AM (${m.rawWeightKg.toFixed(2)} kg > ${morningMaxKg.toFixed(2)} kg, +${diffMl} mL).`;
-        weightHoldReason = `Morning dry-back before 9 AM (${m.rawWeightKg.toFixed(2)} kg > ${morningMaxKg.toFixed(2)} kg)`;
+        weightChipTitle = `Morning dry-back hold before ${rules.morningCutoffHr}:00 (${m.rawWeightKg.toFixed(2)} kg > ${morningMaxKg.toFixed(2)} kg, +${diffMl} mL).`;
+        weightHoldReason = `Morning dry-back before ${rules.morningCutoffHr}:00 (${m.rawWeightKg.toFixed(2)} kg > ${morningMaxKg.toFixed(2)} kg)`;
       }
-    } else if (hr < 18) {
+    } else if (hr < rules.eveningTargetHr) {
+      const evLabel = rules.eveningTargetHr > 12 ? `${rules.eveningTargetHr - 12} PM` : `${rules.eveningTargetHr}:00`;
       if (m.rawWeightKg >= m.fieldCapacityRawKg) {
         isDryBackReached = false;
         weightChipLbl = "💧 At 100% FC";
@@ -1597,20 +1745,20 @@ class CocoScaleApp {
       } else if (proj6PmKg > target6PmKg) {
         isDryBackReached = false;
         const overMl = Math.round((proj6PmKg - target6PmKg) * 1000);
-        weightChipLbl = "💧 Hold for 6PM";
-        weightChipTitle = `Projected 6 PM weight (${proj6PmKg.toFixed(2)} kg) exceeds 6 PM target (${target6PmKg.toFixed(2)} kg) by +${overMl} mL.`;
-        weightHoldReason = `Over-saturated for 6 PM target (+${overMl} mL above ${target6PmKg.toFixed(2)} kg)`;
-      } else if (chanceIfDripPct < 60) {
+        weightChipLbl = `💧 Hold for ${evLabel}`;
+        weightChipTitle = `Projected ${evLabel} weight (${proj6PmKg.toFixed(2)} kg) exceeds target (${target6PmKg.toFixed(2)} kg) by +${overMl} mL.`;
+        weightHoldReason = `Over-saturated for ${evLabel} target (+${overMl} mL above ${target6PmKg.toFixed(2)} kg)`;
+      } else if (chanceIfDripPct < rules.min6PmOddsPct) {
         isDryBackReached = false;
         const roomMl = Math.round((target6PmKg - proj6PmKg) * 1000);
-        weightChipLbl = "💧 Low 6PM Odds";
-        weightChipTitle = `Only ${roomMl} mL room before 6 PM target — dripping (+60 mL) drops chance of reaching ${targetDryBackPct}% dry-back to ${chanceIfDripPct}% (<60%).`;
-        weightHoldReason = `Low chance to reach 6 PM dry-back if dripped (${chanceIfDripPct}% odds, only ${roomMl} mL room)`;
+        weightChipLbl = `💧 Low ${evLabel} Odds`;
+        weightChipTitle = `Only ${roomMl} mL room before ${evLabel} target — dripping (+${rules.minShotBufferMl} mL) drops chance of reaching ${targetDryBackPct}% dry-back to ${chanceIfDripPct}% (<${rules.min6PmOddsPct}%).`;
+        weightHoldReason = `Low chance to reach ${evLabel} dry-back if dripped (${chanceIfDripPct}% odds, only ${roomMl} mL room)`;
       } else {
         isDryBackReached = true;
         const roomMl = Math.round((target6PmKg - proj6PmKg) * 1000);
         weightChipLbl = "🌱 Room to Drip";
-        weightChipTitle = `On track for ${targetDryBackPct}% dry-back by 6 PM (~${roomMl} mL room · ${chanceIfDripPct}% odds after 60 mL shot at ${Math.round(rateKgPerHr * 1000)} mL/hr).`;
+        weightChipTitle = `On track for ${targetDryBackPct}% dry-back by ${evLabel} (~${roomMl} mL room · ${chanceIfDripPct}% odds after ${rules.minShotBufferMl} mL shot at ${Math.round(rateKgPerHr * 1000)} mL/hr).`;
       }
     } else {
       if (m.rawWeightKg <= target6PmKg) {
@@ -1644,9 +1792,9 @@ class CocoScaleApp {
       ruleWeightEl.title = weightChipTitle;
     }
 
-    // 2. Parameter 2: Temperature > 28°C
+    // 2. Parameter 2: Temperature > minTempC
     const temp = rp?.live?.temperature ?? null;
-    const isTempOk = (temp !== null && !isNaN(temp) && temp > 28.0);
+    const isTempOk = (temp !== null && !isNaN(temp) && temp > rules.minTempC);
 
     if (temp === null || isNaN(temp)) {
       ruleTempEl.className = "drip-rule-chip fail";
@@ -1659,18 +1807,18 @@ class CocoScaleApp {
       ruleTempEl.querySelector(".drip-rule-icon").textContent = "✓";
       if (lblTempEl) lblTempEl.textContent = "🌡️ Ideal Temp";
       valTempEl.textContent = `${temp.toFixed(1)} °C`;
-      ruleTempEl.title = `Ambient temperature is ${temp.toFixed(1)}°C (>28°C). Chili root uptake and leaf transpiration are active.`;
+      ruleTempEl.title = `Ambient temperature is ${temp.toFixed(1)}°C (>${rules.minTempC}°C). Chili root uptake and leaf transpiration are active.`;
     } else {
       ruleTempEl.className = "drip-rule-chip fail";
       ruleTempEl.querySelector(".drip-rule-icon").textContent = "✕";
       if (lblTempEl) lblTempEl.textContent = "❄️ Cool Temp";
       valTempEl.textContent = `${temp.toFixed(1)} °C`;
-      ruleTempEl.title = `Ambient temperature is ${temp.toFixed(1)}°C (≤28°C). Transpiration is low; irrigating now risks root suffocation.`;
+      ruleTempEl.title = `Ambient temperature is ${temp.toFixed(1)}°C (≤${rules.minTempC}°C). Transpiration is low; irrigating now risks root suffocation.`;
     }
 
-    // 3. Parameter 3: Light > 500 Lux
+    // 3. Parameter 3: Light > minLux
     const lux = rp?.live?.lux ?? null;
-    const isLightOk = (lux !== null && !isNaN(lux) && lux > 500);
+    const isLightOk = (lux !== null && !isNaN(lux) && lux > rules.minLux);
 
     if (lux === null || isNaN(lux)) {
       ruleLightEl.className = "drip-rule-chip fail";
@@ -1683,24 +1831,72 @@ class CocoScaleApp {
       ruleLightEl.querySelector(".drip-rule-icon").textContent = "✓";
       if (lblLightEl) lblLightEl.textContent = "☀️ Bright Sun";
       valLightEl.textContent = `${Math.round(lux).toLocaleString()} Lx`;
-      ruleLightEl.title = `Solar radiation is ${Math.round(lux).toLocaleString()} Lux (>500 Lux). Stomata are open and photosynthesizing.`;
+      ruleLightEl.title = `Solar radiation is ${Math.round(lux).toLocaleString()} Lux (>${rules.minLux} Lux). Stomata are open and photosynthesizing.`;
     } else {
       ruleLightEl.className = "drip-rule-chip fail";
       ruleLightEl.querySelector(".drip-rule-icon").textContent = "✕";
       if (lblLightEl) lblLightEl.textContent = `${lux <= 50 ? "🌙" : "☁️"} Low Light`;
       valLightEl.textContent = `${Math.round(lux).toLocaleString()} Lx`;
-      ruleLightEl.title = `Solar radiation is ${Math.round(lux).toLocaleString()} Lux (≤500 Lux). Insufficient sunlight for active water uptake.`;
+      ruleLightEl.title = `Solar radiation is ${Math.round(lux).toLocaleString()} Lux (≤${rules.minLux} Lux). Insufficient sunlight for active water uptake.`;
+    }
+
+    // 4. Parameter 4: No Forecast Rain within next rainHoldHours
+    const ruleRainEl = document.getElementById("drip-rule-rain");
+    const lblRainEl = document.getElementById("drip-rule-rain-lbl");
+    const valRainEl = document.getElementById("drip-rule-rain-val");
+    const nowMs = now.getTime();
+    const rainWinMs = rules.rainHoldHours * 3600_000;
+    let maxFcRainPct = 0;
+    let maxFcRainMm = 0;
+    if (rules.rainHoldHours > 0 && Array.isArray(this.rainForecastSlots)) {
+      for (const sl of this.rainForecastSlots) {
+        const sFrom = Number(sl.from);
+        const sTo = Number(sl.to || sl.from);
+        if (sTo >= nowMs && sFrom <= nowMs + rainWinMs) {
+          const pPct = Number(sl.predPct ?? sl.prob ?? 0);
+          if (pPct > maxFcRainPct) maxFcRainPct = pPct;
+          if (Number(sl.mm) > maxFcRainMm) maxFcRainMm = Number(sl.mm);
+        }
+      }
+    }
+    const liveRainPct = Number(rp?.live?.rainPct ?? 0);
+    const isLiveRaining = Number.isFinite(liveRainPct) && liveRainPct >= 25;
+    const isForecastRainHold = rules.rainHoldHours > 0 && maxFcRainPct >= rules.rainHoldMinPct;
+    const isRainOk = rules.rainHoldHours <= 0 || (!isLiveRaining && !isForecastRainHold);
+
+    if (ruleRainEl && valRainEl) {
+      if (rules.rainHoldHours <= 0) {
+        ruleRainEl.className = "drip-rule-chip pass";
+        ruleRainEl.querySelector(".drip-rule-icon").textContent = "✓";
+        if (lblRainEl) lblRainEl.textContent = "🌤️ Rain Check";
+        valRainEl.textContent = "Off";
+        ruleRainEl.title = "Forecast rain hold is disabled (window = 0h).";
+      } else if (!isRainOk) {
+        ruleRainEl.className = "drip-rule-chip fail";
+        ruleRainEl.querySelector(".drip-rule-icon").textContent = "✕";
+        if (lblRainEl) lblRainEl.textContent = isLiveRaining ? "🌧️ Raining" : `🌧️ Rain ≤${rules.rainHoldHours}h`;
+        valRainEl.textContent = isLiveRaining ? `${Math.round(liveRainPct)}%` : `${Math.round(maxFcRainPct)}%`;
+        ruleRainEl.title = isLiveRaining
+          ? `Active rain detected on farm (${Math.round(liveRainPct)}%). Hold drip.`
+          : `Forecast rain (${Math.round(maxFcRainPct)}%${maxFcRainMm > 0 ? `, ${maxFcRainMm.toFixed(1)} mm/h` : ""}) expected within next ${rules.rainHoldHours}h.`;
+      } else {
+        ruleRainEl.className = "drip-rule-chip pass";
+        ruleRainEl.querySelector(".drip-rule-icon").textContent = "✓";
+        if (lblRainEl) lblRainEl.textContent = `🌤️ No Rain ${rules.rainHoldHours}h`;
+        valRainEl.textContent = maxFcRainPct > 0 ? `${Math.round(maxFcRainPct)}%` : "Clear";
+        ruleRainEl.title = `No rain ≥${rules.rainHoldMinPct}% forecast within next ${rules.rainHoldHours}h.`;
+      }
     }
 
     // Combined Drip Advisory Decision
-    const canDrip = isDryBackReached && isTempOk && isLightOk;
+    const canDrip = isDryBackReached && isTempOk && isLightOk && isRainOk;
 
     if (canDrip) {
       cardEl.className = "drip-decision-card proceed";
       if (iconEl) iconEl.textContent = "🟢";
       badgeTextEl.textContent = "PROCEED TO DRIP";
       const shotTxt = m.recommendedShotMl > 0 ? ` Apply recommended dose (~${m.recommendedShotMl.toLocaleString()} mL).` : "";
-      summaryEl.textContent = `All 3 conditions satisfied: Dry-back reached, temp is ${temp.toFixed(1)}°C (>28°C), and solar light is ${Math.round(lux).toLocaleString()} Lux (>500 Lx).${shotTxt}`;
+      summaryEl.textContent = `All 4 conditions satisfied: Dry-back reached, temp ${temp.toFixed(1)}°C (>${rules.minTempC}°C), light ${Math.round(lux).toLocaleString()} Lx (>${rules.minLux} Lx), no rain in ${rules.rainHoldHours}h.${shotTxt}`;
     } else {
       cardEl.className = "drip-decision-card hold";
       if (iconEl) iconEl.textContent = "🛑";
@@ -1712,14 +1908,114 @@ class CocoScaleApp {
       }
       if (!isTempOk) {
         if (temp === null) holdReasons.push("Awaiting temperature data");
-        else holdReasons.push(`Temp ${temp.toFixed(1)}°C is ≤ 28.0°C`);
+        else holdReasons.push(`Temp ${temp.toFixed(1)}°C is ≤ ${rules.minTempC.toFixed(1)}°C`);
       }
       if (!isLightOk) {
         if (lux === null) holdReasons.push("Awaiting light data");
-        else holdReasons.push(`Light ${Math.round(lux).toLocaleString()} Lx is ≤ 500 Lx`);
+        else holdReasons.push(`Light ${Math.round(lux).toLocaleString()} Lx is ≤ ${rules.minLux} Lx`);
+      }
+      if (!isRainOk) {
+        if (isLiveRaining) holdReasons.push(`Raining now (${Math.round(liveRainPct)}%)`);
+        else holdReasons.push(`Forecast rain (${Math.round(maxFcRainPct)}%) in next ${rules.rainHoldHours}h`);
       }
       summaryEl.textContent = `Hold Drip: ${holdReasons.join(" · ")}.`;
     }
+  }
+
+  getDripRules(cal = null) {
+    const st = this.getSelectedStation();
+    const c = cal || st?.calibration || {};
+    const saved = this.config.dripRules || {};
+    const defaultDb = Math.max(5, Math.min(75, Math.round(100 - (Number(c.irrigateTriggerPct) || 65))));
+    return {
+      morningCutoffHr: Number.isFinite(Number(saved.morningCutoffHr)) ? Math.min(12, Math.max(5, Math.round(Number(saved.morningCutoffHr)))) : 9,
+      morningDryBackMaxKg: Number(saved.morningDryBackMaxKg) > 0 ? Number(saved.morningDryBackMaxKg) : ((Number(c.morningDryBackMaxKg) > 0) ? Number(c.morningDryBackMaxKg) : 5.10),
+      eveningTargetHr: Number.isFinite(Number(saved.eveningTargetHr)) ? Math.min(22, Math.max(14, Math.round(Number(saved.eveningTargetHr)))) : 18,
+      targetDryBack6PmPct: this.targetDryBack6PmPct !== null ? this.targetDryBack6PmPct : (Number.isFinite(Number(saved.targetDryBack6PmPct)) ? Number(saved.targetDryBack6PmPct) : defaultDb),
+      min6PmOddsPct: Number.isFinite(Number(saved.min6PmOddsPct)) ? Math.min(95, Math.max(10, Math.round(Number(saved.min6PmOddsPct)))) : 60,
+      minShotBufferMl: Number.isFinite(Number(saved.minShotBufferMl)) ? Math.min(500, Math.max(10, Math.round(Number(saved.minShotBufferMl)))) : 60,
+      minTempC: Number.isFinite(Number(saved.minTempC)) ? Math.min(40, Math.max(15, Number(saved.minTempC))) : 28.0,
+      minLux: Number.isFinite(Number(saved.minLux)) ? Math.min(50000, Math.max(0, Math.round(Number(saved.minLux)))) : 500,
+      rainHoldHours: Number.isFinite(Number(saved.rainHoldHours)) ? Math.min(6, Math.max(0, Number(saved.rainHoldHours))) : 1,
+      rainHoldMinPct: Number.isFinite(Number(saved.rainHoldMinPct)) ? Math.min(90, Math.max(10, Math.round(Number(saved.rainHoldMinPct)))) : 35
+    };
+  }
+
+  openDripRulesModal() {
+    const r = this.getDripRules();
+    document.getElementById("dr-morning-hr").value = r.morningCutoffHr;
+    document.getElementById("dr-morning-kg").value = r.morningDryBackMaxKg.toFixed(2);
+    document.getElementById("dr-evening-hr").value = r.eveningTargetHr;
+    document.getElementById("dr-target-db").value = r.targetDryBack6PmPct;
+    document.getElementById("dr-min-odds").value = r.min6PmOddsPct;
+    document.getElementById("dr-shot-ml").value = r.minShotBufferMl;
+    document.getElementById("dr-min-temp").value = r.minTempC.toFixed(1);
+    document.getElementById("dr-min-lux").value = r.minLux;
+    document.getElementById("dr-rain-hrs").value = r.rainHoldHours;
+    document.getElementById("dr-rain-pct").value = r.rainHoldMinPct;
+    document.getElementById("modal-drip-rules").classList.remove("hidden");
+  }
+
+  resetDripRules() {
+    document.getElementById("dr-morning-hr").value = 9;
+    document.getElementById("dr-morning-kg").value = "5.10";
+    document.getElementById("dr-evening-hr").value = 18;
+    document.getElementById("dr-target-db").value = 35;
+    document.getElementById("dr-min-odds").value = 60;
+    document.getElementById("dr-shot-ml").value = 60;
+    document.getElementById("dr-min-temp").value = "28.0";
+    document.getElementById("dr-min-lux").value = 500;
+    document.getElementById("dr-rain-hrs").value = 1;
+    document.getElementById("dr-rain-pct").value = 35;
+  }
+
+  async saveDripRulesForm() {
+    const rawRainHrs = Number(document.getElementById("dr-rain-hrs").value);
+    const nextRules = {
+      morningCutoffHr: Math.min(12, Math.max(5, Math.round(Number(document.getElementById("dr-morning-hr").value) || 9))),
+      morningDryBackMaxKg: Math.max(1, Number(document.getElementById("dr-morning-kg").value) || 5.10),
+      eveningTargetHr: Math.min(22, Math.max(14, Math.round(Number(document.getElementById("dr-evening-hr").value) || 18))),
+      targetDryBack6PmPct: Math.min(75, Math.max(5, Math.round(Number(document.getElementById("dr-target-db").value) || 35))),
+      min6PmOddsPct: Math.min(95, Math.max(10, Math.round(Number(document.getElementById("dr-min-odds").value) || 60))),
+      minShotBufferMl: Math.min(500, Math.max(10, Math.round(Number(document.getElementById("dr-shot-ml").value) || 60))),
+      minTempC: Math.min(40, Math.max(15, Number(document.getElementById("dr-min-temp").value) || 28.0)),
+      minLux: Math.min(50000, Math.max(0, Math.round(Number(document.getElementById("dr-min-lux").value) ?? 500))),
+      rainHoldHours: Number.isFinite(rawRainHrs) ? Math.min(6, Math.max(0, rawRainHrs)) : 1,
+      rainHoldMinPct: Math.min(90, Math.max(10, Math.round(Number(document.getElementById("dr-rain-pct").value) || 35)))
+    };
+    this.targetDryBack6PmPct = nextRules.targetDryBack6PmPct;
+    this.config.dripRules = nextRules;
+    this.config.chartPrefs = { ...(this.config.chartPrefs || {}), targetDryBack6PmPct: nextRules.targetDryBack6PmPct };
+    const st = this.getSelectedStation();
+    if (st) {
+      st.calibration.morningDryBackMaxKg = nextRules.morningDryBackMaxKg;
+      const calInput = document.getElementById("cal-morning-max-kg");
+      if (calInput) calInput.value = nextRules.morningDryBackMaxKg;
+    }
+    ConfigStore.save(this.config);
+
+    const input6Pm = document.getElementById("input-6pm-target-pct");
+    if (input6Pm) input6Pm.value = nextRules.targetDryBack6PmPct;
+
+    const plotKey = st?.deviceControl?.plotKey;
+    if (plotKey && typeof DeviceService !== "undefined") {
+      try {
+        await fetch(`${DeviceService.FIREBASE_BASE_URL}/${encodeURIComponent(plotKey)}/appPrefs.json`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetDryBack6PmPct: nextRules.targetDryBack6PmPct,
+            dripRules: nextRules,
+            updatedAt: new Date().toISOString()
+          })
+        });
+      } catch (_) {}
+    }
+
+    document.getElementById("modal-drip-rules").classList.add("hidden");
+    this.renderHero();
+    this.renderChart();
+    if (typeof this.showToast === "function") this.showToast("Drip rules saved & synced across devices!");
   }
 
   clearKpis() {
@@ -2585,9 +2881,9 @@ class CocoScaleApp {
           },
           y: {
             position: "left",
-            ...(isWeightMode && this.chartYMode === "fixed"
-              ? { min: this.chartYMinKg, max: this.chartYMaxKg }
-              : (!isWeightMode ? { min: 0, max: 110 } : {})),
+            ...(isWeightMode
+              ? (this.chartYMode === "fixed" ? { min: this.chartYMinKg, max: this.chartYMaxKg } : {})
+              : (this.chartMoistYMode === "fixed" ? { min: this.chartMoistYMinPct, max: this.chartMoistYMaxPct } : {})),
             ticks: {
               color: "#5eead4",
               font: { family: "'JetBrains Mono'", size: 11 },
@@ -2598,8 +2894,9 @@ class CocoScaleApp {
           yTemp: {
             position: "right",
             display: hasTempDataset,
-            suggestedMin: 20,
-            suggestedMax: 40,
+            ...(this.chartTempYMode === "fixed"
+              ? { min: this.chartTempYMinC, max: this.chartTempYMaxC }
+              : { suggestedMin: 20, suggestedMax: 40 }),
             ticks: {
               color: "#fb923c",
               font: { family: "'JetBrains Mono'", size: 10 },
@@ -2610,8 +2907,9 @@ class CocoScaleApp {
           yLux: {
             position: "right",
             display: false,
-            min: 0,
-            suggestedMax: Math.max(3000, peakLux * 1.25)
+            ...(this.chartLuxYMode === "fixed"
+              ? { min: this.chartLuxYMin, max: this.chartLuxYMax }
+              : { min: 0, suggestedMax: Math.max(3000, peakLux * 1.25) })
           }
         }
       }
@@ -2712,9 +3010,15 @@ class CocoScaleApp {
   syncChartScalePanelUI() {
     const labelEl = document.getElementById("btn-chart-scale-label");
     if (labelEl) {
-      labelEl.textContent = this.chartYMode === "fixed"
-        ? `⚙ Range: ${this.chartYMinKg.toFixed(1)}–${this.chartYMaxKg.toFixed(1)} kg`
-        : "⚙ Range: Adaptive";
+      if (this.chartMode === "moisture") {
+        labelEl.textContent = this.chartMoistYMode === "fixed"
+          ? `⚙ Range: ${this.chartMoistYMinPct.toFixed(0)}–${this.chartMoistYMaxPct.toFixed(0)}%`
+          : "⚙ Range: Adaptive";
+      } else {
+        labelEl.textContent = this.chartYMode === "fixed"
+          ? `⚙ Range: ${this.chartYMinKg.toFixed(1)}–${this.chartYMaxKg.toFixed(1)} kg`
+          : "⚙ Range: Adaptive";
+      }
     }
     const yModeGroup = document.getElementById("chart-y-mode-group");
     if (yModeGroup) {
@@ -2734,13 +3038,41 @@ class CocoScaleApp {
     if (fixedControls) {
       fixedControls.style.opacity = this.chartYMode === "fixed" ? "1" : "0.78";
     }
+
+    const syncSecondaryAxisUI = (groupId, dataAttr, modeVal, minId, maxId, minVal, maxVal, controlsId, decimals) => {
+      const grp = document.getElementById(groupId);
+      if (grp) {
+        grp.querySelectorAll(".seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset[dataAttr] === modeVal);
+        });
+      }
+      const mMin = document.getElementById(minId);
+      const mMax = document.getElementById(maxId);
+      if (mMin && document.activeElement !== mMin) mMin.value = Number(minVal).toFixed(decimals);
+      if (mMax && document.activeElement !== mMax) mMax.value = Number(maxVal).toFixed(decimals);
+      const ctrl = document.getElementById(controlsId);
+      if (ctrl) ctrl.style.opacity = modeVal === "fixed" ? "1" : "0.72";
+    };
+
+    syncSecondaryAxisUI("chart-ymoist-mode-group", "ymoistMode", this.chartMoistYMode, "chart-ymoist-min-input", "chart-ymoist-max-input", this.chartMoistYMinPct, this.chartMoistYMaxPct, "chart-ymoist-fixed-controls", 0);
+    syncSecondaryAxisUI("chart-ytemp-mode-group", "ytempMode", this.chartTempYMode, "chart-ytemp-min-input", "chart-ytemp-max-input", this.chartTempYMinC, this.chartTempYMaxC, "chart-ytemp-fixed-controls", 0);
+    syncSecondaryAxisUI("chart-ylux-mode-group", "yluxMode", this.chartLuxYMode, "chart-ylux-min-input", "chart-ylux-max-input", this.chartLuxYMin, this.chartLuxYMax, "chart-ylux-fixed-controls", 0);
   }
 
   saveChartYScaleSettings() {
     this.config.chartYScale = {
       mode: this.chartYMode,
       minKg: this.chartYMinKg,
-      maxKg: this.chartYMaxKg
+      maxKg: this.chartYMaxKg,
+      moistMode: this.chartMoistYMode,
+      moistMinPct: this.chartMoistYMinPct,
+      moistMaxPct: this.chartMoistYMaxPct,
+      tempMode: this.chartTempYMode,
+      tempMinC: this.chartTempYMinC,
+      tempMaxC: this.chartTempYMaxC,
+      luxMode: this.chartLuxYMode,
+      luxMin: this.chartLuxYMin,
+      luxMax: this.chartLuxYMax
     };
     this.config.chartPrefs = {
       showLux: this.showLuxOverlay,
@@ -2756,6 +3088,15 @@ class CocoScaleApp {
         chartYMode: this.chartYMode,
         chartYMinKg: this.chartYMinKg,
         chartYMaxKg: this.chartYMaxKg,
+        chartMoistYMode: this.chartMoistYMode,
+        chartMoistYMinPct: this.chartMoistYMinPct,
+        chartMoistYMaxPct: this.chartMoistYMaxPct,
+        chartTempYMode: this.chartTempYMode,
+        chartTempYMinC: this.chartTempYMinC,
+        chartTempYMaxC: this.chartTempYMaxC,
+        chartLuxYMode: this.chartLuxYMode,
+        chartLuxYMin: this.chartLuxYMin,
+        chartLuxYMax: this.chartLuxYMax,
         chartShowLux: this.showLuxOverlay,
         chartShowTemp: this.showTempOverlay,
         chartMode: this.chartMode,
