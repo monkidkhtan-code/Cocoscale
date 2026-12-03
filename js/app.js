@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.95").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.96").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -474,29 +474,26 @@ class CocoScaleApp {
         }
       });
     }
-    const btnApplyScale = document.getElementById("btn-apply-chart-scale");
-    if (btnApplyScale) {
-      btnApplyScale.addEventListener("click", () => {
-        const minIn = parseFloat(document.getElementById("chart-y-min-input")?.value);
-        const maxIn = parseFloat(document.getElementById("chart-y-max-input")?.value);
-        if (isNaN(minIn) || isNaN(maxIn) || maxIn <= minIn) {
-          this.showToast("Max weight must be greater than Min weight.");
-          return;
-        }
-        this.chartYMinKg = Number(minIn.toFixed(2));
-        this.chartYMaxKg = Number(maxIn.toFixed(2));
-        this.chartYMode = "fixed";
-        this.saveChartYScaleSettings();
-        this.syncChartScalePanelUI();
-        this.renderChart();
-        this.showToast(`Locked graph weight range to ${this.chartYMinKg.toFixed(1)} – ${this.chartYMaxKg.toFixed(1)} kg`);
-      });
-    }
+    const onWeightInputCommit = () => {
+      const minIn = parseFloat(document.getElementById("chart-y-min-input")?.value);
+      const maxIn = parseFloat(document.getElementById("chart-y-max-input")?.value);
+      if (isNaN(minIn) || isNaN(maxIn) || maxIn <= minIn) return;
+      this.chartYMinKg = Number(minIn.toFixed(2));
+      this.chartYMaxKg = Number(maxIn.toFixed(2));
+      this.chartYMode = "fixed";
+      this.saveChartYScaleSettings();
+      this.syncChartScalePanelUI();
+      this.renderChart();
+      this.showToast(`Weight Y-axis locked to ${this.chartYMinKg.toFixed(1)}–${this.chartYMaxKg.toFixed(1)} kg`);
+    };
+    document.getElementById("chart-y-min-input")?.addEventListener("change", onWeightInputCommit);
+    document.getElementById("chart-y-max-input")?.addEventListener("change", onWeightInputCommit);
+
     const bindSecondaryYAxisMode = (groupId, dataAttr, modeProp, minId, maxId, minProp, maxProp, label, unit, decimals) => {
       const grp = document.getElementById(groupId);
       if (!grp) return;
       grp.addEventListener("click", (e) => {
-        const btn = e.target.closest(".seg-btn");
+        const btn = e.target.closest(".pill-btn");
         if (!btn) return;
         const mode = btn.dataset[dataAttr];
         if (mode !== "adaptive" && mode !== "fixed") return;
@@ -3074,7 +3071,7 @@ class CocoScaleApp {
     const syncSecondaryAxisUI = (groupId, dataAttr, modeVal, minId, maxId, minVal, maxVal, controlsId, decimals) => {
       const grp = document.getElementById(groupId);
       if (grp) {
-        grp.querySelectorAll(".seg-btn").forEach((b) => {
+        grp.querySelectorAll(".pill-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset[dataAttr] === modeVal);
         });
       }

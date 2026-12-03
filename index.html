@@ -24,18 +24,18 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 
-  <link rel="stylesheet" href="css/styles.css?v=1.9.95">
+  <link rel="stylesheet" href="css/styles.css?v=1.9.96">
 </head>
 <body>
   <div class="app-shell">
     <!-- Top Header (Compact) -->
     <header class="top-bar">
       <div class="brand-wrap">
-        <img src="assets/logo-mark.png?v=1.9.95" alt="KH CocoScale Logo" class="brand-icon">
+        <img src="assets/logo-mark.png?v=1.9.96" alt="KH CocoScale Logo" class="brand-icon">
         <div>
           <div class="brand-title">
             <span>KH CocoScale</span>
-            <span class="version-badge mono" style="font-size:0.68rem; padding:0.12rem 0.42rem;">v1.9.95</span>
+            <span class="version-badge mono" style="font-size:0.68rem; padding:0.12rem 0.42rem;">v1.9.96</span>
           </div>
           <div class="brand-sub">Cocopeat Moisture Monitoring System</div>
         </div>
@@ -524,110 +524,99 @@
         </div>
       </div>
 
-      <!-- Collapsible Graph Y-Axis Weight Range Settings Panel -->
+      <!-- Collapsible Graph Y-Axis Range Settings Panel -->
       <div id="chart-scale-panel" class="hidden" style="background:rgba(15,23,42,0.82); border:1px solid rgba(45,212,191,0.32); border-radius:10px; padding:0.85rem 1rem; margin-bottom:0.85rem;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.65rem;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.75rem;">
           <div>
-            <div style="font-size:0.82rem; font-weight:800; color:#5eead4; display:flex; align-items:center; gap:0.4rem;">
-              <span>📏</span> Graph Weight Y-Axis Range Settings
+            <div style="font-size:0.84rem; font-weight:800; color:#5eead4; display:flex; align-items:center; gap:0.4rem;">
+              <span>📏</span> Graph Y-Axis Range Settings
             </div>
-            <div style="font-size:0.73rem; color:var(--text-secondary);">Choose between automatic data fitting or a locked Min/Max kg range for a stable graph view.</div>
+            <div style="font-size:0.72rem; color:var(--text-secondary); margin-top:0.15rem;">Choose <strong>Adaptive</strong> (auto-fit) or <strong>Range</strong> (locked Min/Max) for each reading, then click <strong>Apply &amp; Save</strong>.</div>
           </div>
-          <button type="button" id="btn-close-chart-scale" class="btn btn-sm" style="padding:0.2rem 0.5rem; font-size:0.75rem;">✕</button>
+          <button type="button" id="btn-close-chart-scale" class="btn btn-sm" style="padding:0.2rem 0.5rem; font-size:0.75rem; flex-shrink:0;">✕</button>
         </div>
 
-        <div style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center;">
-          <!-- Mode Toggle: Option 1 Adaptive vs Option 2 Fixed Min/Max -->
-          <div class="pill-group" id="chart-y-mode-group">
-            <button type="button" class="pill-btn active" data-ymode="adaptive">Option 1: Adaptive (Auto-Fit)</button>
-            <button type="button" class="pill-btn" data-ymode="fixed">Option 2: Fixed Min &amp; Max (Stable)</button>
-          </div>
-
-          <!-- Min / Max Inputs (Shown/Enabled when Fixed is active, or editable anytime) -->
-          <div id="chart-y-fixed-controls" style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
-            <div style="display:flex; align-items:center; gap:0.3rem;">
-              <label for="chart-y-min-input" style="font-size:0.73rem; color:var(--text-secondary); margin:0;">Min:</label>
-              <input type="number" id="chart-y-min-input" step="0.1" value="2.0" class="mono" style="width:74px; padding:0.28rem 0.45rem; font-size:0.8rem; font-weight:700;">
-              <span class="mono" style="font-size:0.72rem; color:var(--text-secondary);">kg</span>
+        <div style="display:flex; flex-direction:column; gap:0.6rem;">
+          <!-- Weight (kg) -->
+          <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; padding-bottom:0.55rem; border-bottom:1px dashed rgba(148,163,184,0.16);">
+            <span style="font-size:0.75rem; font-weight:700; color:#5eead4; min-width:104px;">⚖️ Weight (kg):</span>
+            <div class="pill-group" id="chart-y-mode-group">
+              <button type="button" class="pill-btn active" data-ymode="adaptive">Adaptive</button>
+              <button type="button" class="pill-btn" data-ymode="fixed">Range</button>
             </div>
-
-            <div style="display:flex; align-items:center; gap:0.3rem;">
-              <label for="chart-y-max-input" style="font-size:0.73rem; color:var(--text-secondary); margin:0;">Max:</label>
-              <input type="number" id="chart-y-max-input" step="0.1" value="9.0" class="mono" style="width:74px; padding:0.28rem 0.45rem; font-size:0.8rem; font-weight:700;">
-              <span class="mono" style="font-size:0.72rem; color:var(--text-secondary);">kg</span>
+            <div id="chart-y-fixed-controls" style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+              <label for="chart-y-min-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Min:</label>
+              <input type="number" id="chart-y-min-input" step="0.1" value="2.0" class="mono" style="width:68px; padding:0.25rem 0.42rem; font-size:0.78rem; font-weight:700;">
+              <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">kg</span>
+              <label for="chart-y-max-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Max:</label>
+              <input type="number" id="chart-y-max-input" step="0.1" value="9.0" class="mono" style="width:68px; padding:0.25rem 0.42rem; font-size:0.78rem; font-weight:700;">
+              <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">kg</span>
             </div>
-
-            <button type="button" id="btn-apply-chart-scale" class="btn btn-primary btn-sm" style="padding:0.3rem 0.7rem; font-size:0.74rem;">
-              Apply Range
-            </button>
+            <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap; margin-left:auto;">
+              <span style="font-size:0.7rem; color:var(--text-secondary);">Presets:</span>
+              <button type="button" class="btn btn-sm" data-yrange-preset="0,10" style="padding:0.2rem 0.45rem; font-size:0.7rem;">0–10 kg</button>
+              <button type="button" class="btn btn-sm" data-yrange-preset="2,9" style="padding:0.2rem 0.45rem; font-size:0.7rem;">2–9 kg</button>
+              <button type="button" class="btn btn-sm" data-yrange-preset="3,6" style="padding:0.2rem 0.45rem; font-size:0.7rem;">3–6 kg</button>
+              <button type="button" class="btn btn-sm" data-yrange-preset="bag" style="padding:0.2rem 0.5rem; font-size:0.7rem; border-color:rgba(56,189,248,0.4); color:#38bdf8;">Match Bag (Dry–FC)</button>
+            </div>
           </div>
 
-          <!-- Quick Range Presets -->
-          <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap; margin-left:auto;">
-            <span style="font-size:0.7rem; color:var(--text-secondary);">Quick Presets:</span>
-            <button type="button" class="btn btn-sm" data-yrange-preset="0,10" style="padding:0.2rem 0.45rem; font-size:0.7rem;">0–10 kg</button>
-            <button type="button" class="btn btn-sm" data-yrange-preset="2,9" style="padding:0.2rem 0.45rem; font-size:0.7rem;">2–9 kg</button>
-            <button type="button" class="btn btn-sm" data-yrange-preset="3,6" style="padding:0.2rem 0.45rem; font-size:0.7rem;">3–6 kg</button>
-            <button type="button" class="btn btn-sm" data-yrange-preset="bag" style="padding:0.2rem 0.5rem; font-size:0.7rem; border-color:rgba(56,189,248,0.4); color:#38bdf8;">Match Bag (Dry–FC)</button>
-          </div>
-        </div>
-
-        <!-- Secondary Readings Y-Axis Settings (Moisture %, Temp °C, Light Lux) -->
-        <div style="margin-top:0.65rem; padding-top:0.65rem; border-top:1px dashed rgba(148,163,184,0.16); display:flex; flex-direction:column; gap:0.5rem;">
           <!-- Moisture (%) -->
           <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-            <span style="font-size:0.74rem; font-weight:700; color:#5eead4; min-width:96px;">💧 Moisture (%):</span>
-            <div class="segmented-control" id="chart-ymoist-mode-group" style="padding:2px;">
-              <button type="button" class="seg-btn" data-ymoist-mode="adaptive" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Adaptive</button>
-              <button type="button" class="seg-btn active" data-ymoist-mode="fixed" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Range</button>
+            <span style="font-size:0.75rem; font-weight:700; color:#5eead4; min-width:104px;">💧 Moisture (%):</span>
+            <div class="pill-group" id="chart-ymoist-mode-group">
+              <button type="button" class="pill-btn" data-ymoist-mode="adaptive">Adaptive</button>
+              <button type="button" class="pill-btn active" data-ymoist-mode="fixed">Range</button>
             </div>
-            <div id="chart-ymoist-fixed-controls" style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <div id="chart-ymoist-fixed-controls" style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
               <label for="chart-ymoist-min-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Min:</label>
-              <input type="number" id="chart-ymoist-min-input" step="5" value="0" class="mono" style="width:68px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <input type="number" id="chart-ymoist-min-input" step="5" value="0" class="mono" style="width:68px; padding:0.25rem 0.42rem; font-size:0.78rem; font-weight:700;">
               <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">%</span>
               <label for="chart-ymoist-max-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Max:</label>
-              <input type="number" id="chart-ymoist-max-input" step="5" value="110" class="mono" style="width:68px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <input type="number" id="chart-ymoist-max-input" step="5" value="110" class="mono" style="width:68px; padding:0.25rem 0.42rem; font-size:0.78rem; font-weight:700;">
               <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">%</span>
             </div>
           </div>
 
           <!-- Temp (°C) -->
           <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-            <span style="font-size:0.74rem; font-weight:700; color:#fb923c; min-width:96px;">🌡️ Temp (°C):</span>
-            <div class="segmented-control" id="chart-ytemp-mode-group" style="padding:2px;">
-              <button type="button" class="seg-btn active" data-ytemp-mode="adaptive" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Adaptive</button>
-              <button type="button" class="seg-btn" data-ytemp-mode="fixed" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Range</button>
+            <span style="font-size:0.75rem; font-weight:700; color:#fb923c; min-width:104px;">🌡️ Temp (°C):</span>
+            <div class="pill-group" id="chart-ytemp-mode-group">
+              <button type="button" class="pill-btn active" data-ytemp-mode="adaptive">Adaptive</button>
+              <button type="button" class="pill-btn" data-ytemp-mode="fixed">Range</button>
             </div>
-            <div id="chart-ytemp-fixed-controls" style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <div id="chart-ytemp-fixed-controls" style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
               <label for="chart-ytemp-min-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Min:</label>
-              <input type="number" id="chart-ytemp-min-input" step="1" value="20" class="mono" style="width:68px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <input type="number" id="chart-ytemp-min-input" step="1" value="20" class="mono" style="width:68px; padding:0.25rem 0.42rem; font-size:0.78rem; font-weight:700;">
               <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">°C</span>
               <label for="chart-ytemp-max-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Max:</label>
-              <input type="number" id="chart-ytemp-max-input" step="1" value="42" class="mono" style="width:68px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <input type="number" id="chart-ytemp-max-input" step="1" value="42" class="mono" style="width:68px; padding:0.25rem 0.42rem; font-size:0.78rem; font-weight:700;">
               <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">°C</span>
             </div>
           </div>
 
           <!-- Light (Lux) -->
           <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-            <span style="font-size:0.74rem; font-weight:700; color:#facc15; min-width:96px;">☀️ Light (Lux):</span>
-            <div class="segmented-control" id="chart-ylux-mode-group" style="padding:2px;">
-              <button type="button" class="seg-btn active" data-ylux-mode="adaptive" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Adaptive</button>
-              <button type="button" class="seg-btn" data-ylux-mode="fixed" style="padding:0.22rem 0.6rem; font-size:0.72rem;">Range</button>
+            <span style="font-size:0.75rem; font-weight:700; color:#facc15; min-width:104px;">☀️ Light (Lux):</span>
+            <div class="pill-group" id="chart-ylux-mode-group">
+              <button type="button" class="pill-btn active" data-ylux-mode="adaptive">Adaptive</button>
+              <button type="button" class="pill-btn" data-ylux-mode="fixed">Range</button>
             </div>
-            <div id="chart-ylux-fixed-controls" style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <div id="chart-ylux-fixed-controls" style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
               <label for="chart-ylux-min-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Min:</label>
-              <input type="number" id="chart-ylux-min-input" step="500" value="0" class="mono" style="width:74px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <input type="number" id="chart-ylux-min-input" step="500" value="0" class="mono" style="width:74px; padding:0.25rem 0.42rem; font-size:0.78rem; font-weight:700;">
               <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">lx</span>
               <label for="chart-ylux-max-input" style="font-size:0.72rem; color:var(--text-secondary); margin:0;">Max:</label>
-              <input type="number" id="chart-ylux-max-input" step="500" value="35000" class="mono" style="width:78px; padding:0.24rem 0.4rem; font-size:0.78rem; font-weight:700;">
+              <input type="number" id="chart-ylux-max-input" step="500" value="35000" class="mono" style="width:78px; padding:0.25rem 0.42rem; font-size:0.78rem; font-weight:700;">
               <span class="mono" style="font-size:0.7rem; color:var(--text-secondary);">lx</span>
             </div>
-
-            <button type="button" id="btn-apply-all-chart-scales" class="btn btn-primary btn-sm" style="margin-left:auto; padding:0.28rem 0.75rem; font-size:0.73rem;">
-              💾 Save All Ranges
-            </button>
           </div>
+        </div>
+
+        <div style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px dashed rgba(148,163,184,0.16); display:flex; justify-content:flex-end; align-items:center;">
+          <button type="button" id="btn-apply-all-chart-scales" class="btn btn-primary btn-sm" style="padding:0.35rem 0.95rem; font-size:0.76rem; font-weight:700;">
+            💾 Apply &amp; Save
+          </button>
         </div>
       </div>
 
@@ -822,7 +811,7 @@
           <div>
             <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
               <span style="font-weight:800; font-size:0.9rem; color:var(--text-primary);">KH CocoScale</span>
-              <span class="version-badge mono">App v1.9.95 · ESP32 FW v2.18</span>
+              <span class="version-badge mono">App v1.9.96 · ESP32 FW v2.18</span>
               <div id="sync-status-pill" class="sync-pill" style="padding:0.2rem 0.55rem; font-size:0.71rem;">
                 <span class="sync-dot"></span>
                 <span id="sync-status-text">Connecting...</span>
@@ -1615,11 +1604,11 @@ function respond(obj, callback) {
   <!-- Toast Notification -->
   <div id="toast" style="position:fixed; bottom:1.25rem; right:1.25rem; background:#0f172a; border:1px solid rgba(45,212,191,0.45); color:#f1f5f9; padding:0.65rem 1rem; border-radius:10px; font-size:0.82rem; font-weight:600; box-shadow:0 12px 30px rgba(0,0,0,0.5); opacity:0; pointer-events:none; transition:opacity 0.22s ease; z-index:200;"></div>
 
-  <script src="js/config.js?v=1.9.95"></script>
-  <script src="js/moistureEngine.js?v=1.9.95"></script>
-  <script src="js/sheetsService.js?v=1.9.95"></script>
-  <script src="js/rainpointService.js?v=1.9.95"></script>
-  <script src="js/deviceService.js?v=1.9.95"></script>
-  <script src="js/app.js?v=1.9.95"></script>
+  <script src="js/config.js?v=1.9.96"></script>
+  <script src="js/moistureEngine.js?v=1.9.96"></script>
+  <script src="js/sheetsService.js?v=1.9.96"></script>
+  <script src="js/rainpointService.js?v=1.9.96"></script>
+  <script src="js/deviceService.js?v=1.9.96"></script>
+  <script src="js/app.js?v=1.9.96"></script>
 </body>
 </html>

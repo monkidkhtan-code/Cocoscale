@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kh-cocoscale-v1.9.95';
+const CACHE_NAME = 'kh-cocoscale-v1.9.96';
 const STATIC_ASSETS = [
   './',
   './index.html',
