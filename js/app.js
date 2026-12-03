@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.98").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.99").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -632,8 +632,8 @@ class CocoScaleApp {
     document.querySelectorAll("[data-cal-preset]").forEach((btn) => {
       btn.addEventListener("click", () => this.applyCalibrationPreset(btn.dataset.calPreset));
     });
-    ["cal-fc-kg", "cal-dry-kg", "cal-biomass-kg", "cal-trig-pct", "cal-crit-pct"].forEach((id) => {
-      document.getElementById(id).addEventListener("input", () => this.updateCalibrationModalHints());
+    ["cal-fc-kg", "cal-dry-kg", "cal-biomass-kg", "cal-trig-pct", "cal-crit-pct", "cal-morning-max-kg"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("input", () => this.updateCalibrationModalHints());
     });
     document.getElementById("form-calibrate").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -4250,20 +4250,48 @@ class CocoScaleApp {
   }
 
   updateCalibrationModalHints() {
-    const fc = parseFloat(document.getElementById("cal-fc-kg").value) || 0.65;
-    const dry = parseFloat(document.getElementById("cal-dry-kg").value) || 0;
-    const bio = parseFloat(document.getElementById("cal-biomass-kg").value) || 0;
-    const trigPct = parseFloat(document.getElementById("cal-trig-pct").value) || 70;
-    const critPct = parseFloat(document.getElementById("cal-crit-pct").value) || 50;
+    const fcRaw = parseFloat(document.getElementById("cal-fc-kg").value);
+    const dryRaw = parseFloat(document.getElementById("cal-dry-kg").value);
+    const bioRaw = parseFloat(document.getElementById("cal-biomass-kg").value);
+    const trigRaw = parseFloat(document.getElementById("cal-trig-pct").value);
+    const critRaw = parseFloat(document.getElementById("cal-crit-pct").value);
+    const morningRaw = parseFloat(document.getElementById("cal-morning-max-kg")?.value);
 
+    const fc = Number.isFinite(fcRaw) ? fcRaw : 0.65;
+    const dry = Number.isFinite(dryRaw) ? dryRaw : 0;
+    const bio = Number.isFinite(bioRaw) ? bioRaw : 0;
     const cap = Math.max(0.05, fc - dry);
-    const trigKg = dry + cap * (trigPct / 100) + bio;
-    const critKg = dry + cap * (critPct / 100) + bio;
 
-    document.getElementById("cal-trig-hint").textContent =
-      `Triggers irrigation at ${trigKg.toFixed(2)} kg scale weight (${(100 - trigPct).toFixed(0)}% dry-back).`;
-    document.getElementById("cal-crit-hint").textContent =
-      `Critical warning below ${critKg.toFixed(2)} kg scale weight.`;
+    const trigBadge = document.getElementById("cal-trig-kg-badge");
+    const critBadge = document.getElementById("cal-crit-kg-badge");
+    const morningBadge = document.getElementById("cal-morning-pct-badge");
+
+    if (Number.isFinite(trigRaw)) {
+      const trigKg = dry + cap * (trigRaw / 100) + bio;
+      if (trigBadge) trigBadge.textContent = `= ${trigKg.toFixed(2)} kg`;
+      document.getElementById("cal-trig-hint").textContent =
+        `Triggers irrigation at ${trigKg.toFixed(2)} kg scale weight (${(100 - trigRaw).toFixed(0)}% dry-back).`;
+    } else {
+      if (trigBadge) trigBadge.textContent = "= -- kg";
+    }
+
+    if (Number.isFinite(critRaw)) {
+      const critKg = dry + cap * (critRaw / 100) + bio;
+      if (critBadge) critBadge.textContent = `= ${critKg.toFixed(2)} kg`;
+      document.getElementById("cal-crit-hint").textContent =
+        `Critical warning below ${critKg.toFixed(2)} kg scale weight.`;
+    } else {
+      if (critBadge) critBadge.textContent = "= -- kg";
+    }
+
+    if (morningBadge) {
+      if (Number.isFinite(morningRaw)) {
+        const morningPct = ((morningRaw - bio - dry) / cap) * 100;
+        morningBadge.textContent = `= ${morningPct.toFixed(1)}%`;
+      } else {
+        morningBadge.textContent = "= --%";
+      }
+    }
   }
 
   async saveCalibrationForm() {
