@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=2.0.03").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.04").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -82,9 +82,13 @@ class CocoScaleApp {
 
     this.bindEvents();
     this.renderStationStrip();
-    await this.syncAllEnabledStations();
-    this.setupAutoPoll();
     this.setupCountdownTicker();
+    this.setupAutoPoll();
+    try {
+      await this.syncAllEnabledStations();
+    } catch (err) {
+      console.error("[Init] Initial sync error:", err);
+    }
   }
 
   bindEvents() {
