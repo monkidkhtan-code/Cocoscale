@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.99").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.00").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -633,7 +633,17 @@ class CocoScaleApp {
       btn.addEventListener("click", () => this.applyCalibrationPreset(btn.dataset.calPreset));
     });
     ["cal-fc-kg", "cal-dry-kg", "cal-biomass-kg", "cal-trig-pct", "cal-crit-pct", "cal-morning-max-kg"].forEach((id) => {
-      document.getElementById(id)?.addEventListener("input", () => this.updateCalibrationModalHints());
+      const el = document.getElementById(id);
+      if (!el) return;
+      ["input", "change", "keyup"].forEach((evt) => {
+        el.addEventListener(evt, () => this.updateCalibrationModalHints());
+      });
+    });
+    document.getElementById("btn-cal-calculate")?.addEventListener("click", () => {
+      this.updateCalibrationModalHints();
+      const trigTxt = document.getElementById("cal-trig-kg-badge")?.textContent || "";
+      const critTxt = document.getElementById("cal-crit-kg-badge")?.textContent || "";
+      this.showToast(`Calculated — Trigger ${trigTxt} · Critical ${critTxt}`);
     });
     document.getElementById("form-calibrate").addEventListener("submit", (e) => {
       e.preventDefault();
