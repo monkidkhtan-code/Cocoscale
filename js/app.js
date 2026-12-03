@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=2.0.01").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.02").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -638,12 +638,6 @@ class CocoScaleApp {
       ["input", "change", "keyup"].forEach((evt) => {
         el.addEventListener(evt, () => this.updateCalibrationModalHints());
       });
-    });
-    document.getElementById("btn-cal-calculate")?.addEventListener("click", () => {
-      this.updateCalibrationModalHints();
-      const trigTxt = document.getElementById("cal-trig-kg-badge")?.textContent || "";
-      const critTxt = document.getElementById("cal-crit-kg-badge")?.textContent || "";
-      this.showToast(`Calculated — Trigger ${trigTxt} · Critical ${critTxt}`);
     });
     document.getElementById("form-calibrate").addEventListener("submit", (e) => {
       e.preventDefault();
