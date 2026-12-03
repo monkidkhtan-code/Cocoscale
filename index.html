@@ -24,18 +24,18 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 
-  <link rel="stylesheet" href="css/styles.css?v=2.0.00">
+  <link rel="stylesheet" href="css/styles.css?v=2.0.01">
 </head>
 <body>
   <div class="app-shell">
     <!-- Top Header (Compact) -->
     <header class="top-bar">
       <div class="brand-wrap">
-        <img src="assets/logo-mark.png?v=2.0.00" alt="KH CocoScale Logo" class="brand-icon">
+        <img src="assets/logo-mark.png?v=2.0.01" alt="KH CocoScale Logo" class="brand-icon">
         <div>
           <div class="brand-title">
             <span>KH CocoScale</span>
-            <span class="version-badge mono" style="font-size:0.68rem; padding:0.12rem 0.42rem;">v2.0.00</span>
+            <span class="version-badge mono" style="font-size:0.68rem; padding:0.12rem 0.42rem;">v2.0.01</span>
           </div>
           <div class="brand-sub">Cocopeat Moisture Monitoring System</div>
         </div>
@@ -811,7 +811,7 @@
           <div>
             <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
               <span style="font-weight:800; font-size:0.9rem; color:var(--text-primary);">KH CocoScale</span>
-              <span class="version-badge mono">App v2.0.00 · ESP32 FW v2.18</span>
+              <span class="version-badge mono">App v2.0.01 · ESP32 FW v2.18</span>
               <div id="sync-status-pill" class="sync-pill" style="padding:0.2rem 0.55rem; font-size:0.71rem;">
                 <span class="sync-dot"></span>
                 <span id="sync-status-text">Connecting...</span>
@@ -916,20 +916,20 @@
           </div>
 
           <div class="form-group">
-            <label for="cal-trig-pct" style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
-              <span>Irrigation Trigger (% Available Water)</span>
-              <span id="cal-trig-kg-badge" class="mono" style="font-size:0.78rem; font-weight:800; color:#fbbf24; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.35); border-radius:6px; padding:0.08rem 0.45rem;">= -- kg</span>
-            </label>
-            <input type="number" id="cal-trig-pct" step="1" min="20" max="95" required>
+            <label for="cal-trig-pct">Irrigation Trigger (% Available Water)</label>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <input type="number" id="cal-trig-pct" step="1" min="20" max="95" required style="flex:1; min-width:0;">
+              <span id="cal-trig-kg-badge" class="mono" style="white-space:nowrap; flex-shrink:0; font-size:0.8rem; font-weight:800; color:#fbbf24; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.35); border-radius:8px; padding:0.46rem 0.65rem;">= -- kg</span>
+            </div>
             <span class="form-hint" id="cal-trig-hint">Refill at 70% (= 30% dry-back).</span>
           </div>
 
           <div class="form-group">
-            <label for="cal-crit-pct" style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
-              <span>Critical Stress Floor (% Available Water)</span>
-              <span id="cal-crit-kg-badge" class="mono" style="font-size:0.78rem; font-weight:800; color:#f87171; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.35); border-radius:6px; padding:0.08rem 0.45rem;">= -- kg</span>
-            </label>
-            <input type="number" id="cal-crit-pct" step="1" min="10" max="85" required>
+            <label for="cal-crit-pct">Critical Stress Floor (% Available Water)</label>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <input type="number" id="cal-crit-pct" step="1" min="10" max="85" required style="flex:1; min-width:0;">
+              <span id="cal-crit-kg-badge" class="mono" style="white-space:nowrap; flex-shrink:0; font-size:0.8rem; font-weight:800; color:#f87171; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.35); border-radius:8px; padding:0.46rem 0.65rem;">= -- kg</span>
+            </div>
             <span class="form-hint" id="cal-crit-hint">High EC / wilting alert floor.</span>
           </div>
 
@@ -940,11 +940,11 @@
           </div>
 
           <div class="form-group">
-            <label for="cal-morning-max-kg" style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">
-              <span>Morning Dry-Back Max Weight (Before 9 AM) (kg)</span>
-              <span id="cal-morning-pct-badge" class="mono" style="font-size:0.78rem; font-weight:800; color:#38bdf8; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); border-radius:6px; padding:0.08rem 0.45rem;">= --%</span>
-            </label>
-            <input type="number" id="cal-morning-max-kg" step="0.05" min="0.5" max="30" required>
+            <label for="cal-morning-max-kg">Morning Dry-Back Max Weight (Before 9 AM) (kg)</label>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <input type="number" id="cal-morning-max-kg" step="0.05" min="0.5" max="30" required style="flex:1; min-width:0;">
+              <span id="cal-morning-pct-badge" class="mono" style="white-space:nowrap; flex-shrink:0; font-size:0.8rem; font-weight:800; color:#38bdf8; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); border-radius:8px; padding:0.46rem 0.65rem;">= --%</span>
+            </div>
             <span class="form-hint">Before 9:00 AM, drip stays held if weight is above this value (adjust as tree grows).</span>
           </div>
         </div>
@@ -1614,11 +1614,11 @@ function respond(obj, callback) {
   <!-- Toast Notification -->
   <div id="toast" style="position:fixed; bottom:1.25rem; right:1.25rem; background:#0f172a; border:1px solid rgba(45,212,191,0.45); color:#f1f5f9; padding:0.65rem 1rem; border-radius:10px; font-size:0.82rem; font-weight:600; box-shadow:0 12px 30px rgba(0,0,0,0.5); opacity:0; pointer-events:none; transition:opacity 0.22s ease; z-index:200;"></div>
 
-  <script src="js/config.js?v=2.0.00"></script>
-  <script src="js/moistureEngine.js?v=2.0.00"></script>
-  <script src="js/sheetsService.js?v=2.0.00"></script>
-  <script src="js/rainpointService.js?v=2.0.00"></script>
-  <script src="js/deviceService.js?v=2.0.00"></script>
-  <script src="js/app.js?v=2.0.00"></script>
+  <script src="js/config.js?v=2.0.01"></script>
+  <script src="js/moistureEngine.js?v=2.0.01"></script>
+  <script src="js/sheetsService.js?v=2.0.01"></script>
+  <script src="js/rainpointService.js?v=2.0.01"></script>
+  <script src="js/deviceService.js?v=2.0.01"></script>
+  <script src="js/app.js?v=2.0.01"></script>
 </body>
 </html>
