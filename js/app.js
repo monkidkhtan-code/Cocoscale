@@ -52,7 +52,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.89").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.90").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -354,6 +354,31 @@ class CocoScaleApp {
     if (btnCloseScale && scalePanel) {
       btnCloseScale.addEventListener("click", () => {
         scalePanel.classList.add("hidden");
+      });
+    }
+
+    // Fullscreen Toggle for Weight & Moisture Curve Panel
+    const btnChartFs = document.getElementById("btn-chart-fullscreen");
+    const chartPanel = document.querySelector(".panel.chart-panel");
+    const setChartFullscreen = (enable) => {
+      if (!chartPanel || !btnChartFs) return;
+      chartPanel.classList.toggle("is-fullscreen", enable);
+      document.body.classList.toggle("chart-fs-open", enable);
+      btnChartFs.classList.toggle("active", enable);
+      btnChartFs.textContent = enable ? "✕ Exit Fullscreen" : "⛶ Fullscreen";
+      setTimeout(() => {
+        if (this.chartInstance) this.chartInstance.resize();
+        this.renderChart();
+      }, 60);
+    };
+    if (btnChartFs && chartPanel) {
+      btnChartFs.addEventListener("click", () => {
+        setChartFullscreen(!chartPanel.classList.contains("is-fullscreen"));
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && chartPanel.classList.contains("is-fullscreen")) {
+          setChartFullscreen(false);
+        }
       });
     }
 
