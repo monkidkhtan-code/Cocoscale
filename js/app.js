@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=2.0.02").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.03").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -710,8 +710,25 @@ class CocoScaleApp {
 
   setupCountdownTicker() {
     if (this.countdownTimer) clearInterval(this.countdownTimer);
-    this.countdownTimer = setInterval(() => this.tickCountdown(), 1000);
-    this.tickCountdown();
+    this.countdownTimer = setInterval(() => {
+      try {
+        this.tickCountdown();
+      } catch (_) {}
+    }, 1000);
+    if (!this._countdownResumeBound) {
+      this._countdownResumeBound = true;
+      const resumeTicker = () => {
+        if (document.visibilityState === "visible") {
+          this.setupCountdownTicker();
+        }
+      };
+      document.addEventListener("visibilitychange", resumeTicker);
+      window.addEventListener("focus", () => this.setupCountdownTicker());
+      window.addEventListener("pageshow", () => this.setupCountdownTicker());
+    }
+    try {
+      this.tickCountdown();
+    } catch (_) {}
   }
 
   getEffectiveIntervalInfo(cloud, dc) {
@@ -743,7 +760,7 @@ class CocoScaleApp {
     if (!st) return;
 
     const rows = this.getStationRows(st.id);
-    const latestRow = rows.slice(-1)[0] || null;
+    const latestRow = rows.length > 0 ? rows[rows.length - 1] : null;
     const sdc = st.deviceControl || {};
     const cloud = sdc.plotKey ? this.deviceCloudMap[sdc.plotKey] : null;
     const intervalMin = this.getEffectiveIntervalInfo(cloud, sdc).mins;
@@ -796,10 +813,12 @@ class CocoScaleApp {
       shortBarStr = "⏳ Capturing now...";
       isImminent = true;
     } else {
-      // Overdue
-      const overdueMins = Math.floor(Math.abs(diffMs) / 60000);
-      countdownStr = `Overdue +${overdueMins}m`;
-      shortBarStr = `⏳ Overdue +${overdueMins}m`;
+      // Overdue (keep seconds ticking so user sees clock is live)
+      const overdueSec = Math.floor(Math.abs(diffMs) / 1000);
+      const overdueMins = Math.floor(overdueSec / 60);
+      const overdueRemSec = String(overdueSec % 60).padStart(2, "0");
+      countdownStr = `Overdue +${overdueMins}m ${overdueRemSec}s`;
+      shortBarStr = `⏳ Overdue +${overdueMins}m ${overdueRemSec}s`;
       isOverdue = true;
     }
 
@@ -1305,7 +1324,7 @@ class CocoScaleApp {
     const lMode = cloud?.lcdMode || dc.lcdMode || "on";
 
     const rows = this.getStationRows(st.id);
-    const latestRow = rows.slice(-1)[0] || null;
+    const latestRow = rows.length > 0 ? rows[rows.length - 1] : null;
 
     if (onlineEl) {
       const onStatus = DeviceService.checkDeviceOnlineStatus(cloud, latestRow, mins);
