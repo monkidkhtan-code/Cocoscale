@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.94").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.95").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -518,6 +518,21 @@ class CocoScaleApp {
             : `${label} Y-axis locked to ${this[minProp].toFixed(decimals)}–${this[maxProp].toFixed(decimals)}${unit}`
         );
       });
+
+      const onInputCommit = () => {
+        const minVal = parseFloat(document.getElementById(minId)?.value);
+        const maxVal = parseFloat(document.getElementById(maxId)?.value);
+        if (isNaN(minVal) || isNaN(maxVal) || maxVal <= minVal) return;
+        this[minProp] = Number(minVal.toFixed(decimals));
+        this[maxProp] = Number(maxVal.toFixed(decimals));
+        this[modeProp] = "fixed";
+        this.saveChartYScaleSettings();
+        this.syncChartScalePanelUI();
+        this.renderChart();
+        this.showToast(`${label} Y-axis locked to ${this[minProp].toFixed(decimals)}–${this[maxProp].toFixed(decimals)}${unit}`);
+      };
+      document.getElementById(minId)?.addEventListener("change", onInputCommit);
+      document.getElementById(maxId)?.addEventListener("change", onInputCommit);
     };
     bindSecondaryYAxisMode("chart-ymoist-mode-group", "ymoistMode", "chartMoistYMode", "chart-ymoist-min-input", "chart-ymoist-max-input", "chartMoistYMinPct", "chartMoistYMaxPct", "Moisture", "%", 0);
     bindSecondaryYAxisMode("chart-ytemp-mode-group", "ytempMode", "chartTempYMode", "chart-ytemp-min-input", "chart-ytemp-max-input", "chartTempYMinC", "chartTempYMaxC", "Temp", "°C", 0);
@@ -2909,13 +2924,14 @@ class CocoScaleApp {
           yLux: {
             position: "right",
             display: hasLuxDataset,
+            beginAtZero: false,
             ...(this.chartLuxYMode === "fixed"
               ? { min: this.chartLuxYMin, max: this.chartLuxYMax }
               : { min: 0, suggestedMax: Math.max(3000, peakLux * 1.25) }),
             ticks: {
               color: "#facc15",
               font: { family: "'JetBrains Mono'", size: 10 },
-              maxTicksLimit: 6,
+              ...(this.chartLuxYMode === "fixed" ? { count: 6 } : { maxTicksLimit: 6 }),
               callback: (v) => {
                 const num = Number(v);
                 if (num >= 1000) {
