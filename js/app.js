@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.93").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.94").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2384,6 +2384,7 @@ class CocoScaleApp {
     }
 
     // Stack RainPoint Lighting (Lux) solar envelope overlay
+    let hasLuxDataset = false;
     let peakLux = 0;
     if (this.showLuxOverlay && rpFiltered.length > 0) {
       const luxPts = rpFiltered
@@ -2395,6 +2396,7 @@ class CocoScaleApp {
         });
 
       if (luxPts.length > 0) {
+        hasLuxDataset = true;
         datasets.push({
           label: `Weather Light (${rp.live?.probeLabel || "Weather-01"})`,
           data: luxPts,
@@ -2906,10 +2908,24 @@ class CocoScaleApp {
           },
           yLux: {
             position: "right",
-            display: false,
+            display: hasLuxDataset,
             ...(this.chartLuxYMode === "fixed"
               ? { min: this.chartLuxYMin, max: this.chartLuxYMax }
-              : { min: 0, suggestedMax: Math.max(3000, peakLux * 1.25) })
+              : { min: 0, suggestedMax: Math.max(3000, peakLux * 1.25) }),
+            ticks: {
+              color: "#facc15",
+              font: { family: "'JetBrains Mono'", size: 10 },
+              maxTicksLimit: 6,
+              callback: (v) => {
+                const num = Number(v);
+                if (num >= 1000) {
+                  const k = num / 1000;
+                  return `${Number.isInteger(k) ? k : k.toFixed(1)}k lx`;
+                }
+                return `${Math.round(num)} lx`;
+              }
+            },
+            grid: { drawOnChartArea: false }
           }
         }
       }
