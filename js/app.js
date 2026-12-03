@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=1.9.97").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=1.9.98").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2762,10 +2762,49 @@ class CocoScaleApp {
       }
     };
 
+    const formatCompactLux = (num) => {
+      if (num >= 1000) {
+        const k = num / 1000;
+        return `${Number.isInteger(k) ? k : Number(k.toFixed(1))}k`;
+      }
+      return `${Math.round(num)} lx`;
+    };
+
+    // Draw compact yellow Lux labels directly beneath each Temperature tick when both are active
+    const stackedLuxAxisPlugin = {
+      id: "stackedLuxAxis",
+      afterDraw(chart) {
+        if (!hasTempDataset || !hasLuxDataset) return;
+        const yTemp = chart.scales?.yTemp;
+        const yLux = chart.scales?.yLux;
+        const area = chart.chartArea;
+        if (!yTemp || !yLux || !area || !Array.isArray(yTemp.ticks) || yTemp.ticks.length === 0) return;
+        const tSpan = yTemp.max - yTemp.min;
+        const lSpan = yLux.max - yLux.min;
+        if (!(tSpan > 0) || !(lSpan >= 0)) return;
+
+        const { ctx: c } = chart;
+        c.save();
+        c.font = "600 9px 'JetBrains Mono', monospace";
+        c.fillStyle = "#facc15";
+        c.textAlign = "left";
+        c.textBaseline = "middle";
+        const xPix = area.right + 8;
+
+        for (const tick of yTemp.ticks) {
+          const frac = (tick.value - yTemp.min) / tSpan;
+          const luxVal = yLux.min + frac * lSpan;
+          const yPix = yTemp.getPixelForValue(tick.value) + 10;
+          c.fillText(formatCompactLux(luxVal), xPix, yPix);
+        }
+        c.restore();
+      }
+    };
+
     this.chartInstance = new Chart(ctx, {
       type: "line",
       data: { datasets },
-      plugins: [dayNightPlugin, rainOverlayPlugin, thresholdPlugin, crosshairPlugin],
+      plugins: [dayNightPlugin, rainOverlayPlugin, thresholdPlugin, crosshairPlugin, stackedLuxAxisPlugin],
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -2913,32 +2952,28 @@ class CocoScaleApp {
               : { suggestedMin: 20, suggestedMax: 40 }),
             ticks: {
               color: "#fb923c",
+              padding: 4,
               font: { family: "'JetBrains Mono'", size: 10 },
+              ...(hasLuxDataset ? { count: 6 } : {}),
               callback: (v) => `${Number(v).toFixed(0)}°C`
             },
-            grid: { drawOnChartArea: false }
+            grid: { drawOnChartArea: false, tickLength: 4 }
           },
           yLux: {
             position: "right",
-            display: hasLuxDataset,
+            display: hasLuxDataset && !hasTempDataset,
             beginAtZero: false,
             ...(this.chartLuxYMode === "fixed"
               ? { min: this.chartLuxYMin, max: this.chartLuxYMax }
               : { min: 0, suggestedMax: Math.max(3000, peakLux * 1.25) }),
             ticks: {
               color: "#facc15",
+              padding: 4,
               font: { family: "'JetBrains Mono'", size: 10 },
               ...(this.chartLuxYMode === "fixed" ? { count: 6 } : { maxTicksLimit: 6 }),
-              callback: (v) => {
-                const num = Number(v);
-                if (num >= 1000) {
-                  const k = num / 1000;
-                  return `${Number.isInteger(k) ? k : k.toFixed(1)}k lx`;
-                }
-                return `${Math.round(num)} lx`;
-              }
+              callback: (v) => formatCompactLux(Number(v))
             },
-            grid: { drawOnChartArea: false }
+            grid: { drawOnChartArea: false, tickLength: 4 }
           }
         }
       }
