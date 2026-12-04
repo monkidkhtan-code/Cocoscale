@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=2.0.04").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.05").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -4630,7 +4630,7 @@ class CocoScaleApp {
         if (pwr.slopePerDay > 0) {
           rateEl.textContent = `+${pwr.slopePerDay.toFixed(1)} %/day`;
           rateEl.style.color = pwr.isSolar ? "#facc15" : "#34d399";
-          rateSub.textContent = `${pwr.isSolar ? "Solar" : "USB"} charging (+${perHr.toFixed(1)} %/hr)`;
+          rateSub.textContent = `${pwr.isSolar ? "Solar" : (pwr.isLowLightSolar ? "Low-light solar" : "External / USB")} charging (+${perHr.toFixed(1)} %/hr)`;
         } else {
           rateEl.textContent = `${pwr.slopePerDay.toFixed(1)} %/day`;
           rateEl.style.color = "#fdba74";

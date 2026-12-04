@@ -354,9 +354,10 @@ class DeviceService {
       isRising = true;
     }
 
-    // Determine if charging is Solar vs USB
+    // Determine if charging is Solar vs Low-Light Solar vs External/USB
     // Solar criteria: RainPoint sensor reports daytime outdoor light (>= 700 Lux)
     const hasSunlightLux = rainpointLux !== null && rainpointLux >= 700;
+    const hasLowLightLux = rainpointLux !== null && rainpointLux >= 50 && rainpointLux < 700;
 
     if (isRising) {
       if (hasSunlightLux) {
@@ -379,28 +380,54 @@ class DeviceService {
           slopePerDay,
           isCharging: true,
           isSolar: true,
+          isLowLightSolar: false,
+          isUsbDirect: false,
+          isBattery: true
+        };
+      } else if (hasLowLightLux) {
+        // Cloudy / dusk daylight charging (likely solar trickle or 5V charger)
+        const luxNote = `Daylight: ${Math.round(rainpointLux).toLocaleString()} Lux`;
+        return {
+          hasData: true,
+          hasBatt: true,
+          source: "low_light_charging",
+          sourceLabel: "🌤️ Solar / Low-Light Charging",
+          sourceSub: `${luxNote} · Solar trickle or 5V charger`,
+          pillLabel: `🌤️ ${pct}% Charging`,
+          pillTitle: `Solar / Low-Light Charging: ${pct}% (${volt.toFixed(2)}V) · ${luxNote}`,
+          label: `🌤️ ${pct}% Charging (${volt.toFixed(2)}V)`,
+          shortLabel: `🌤️ ${pct}% Chg`,
+          desc: "Low-Light / Solar Charging",
+          color: "#34d399", // Emerald
+          volt: volt.toFixed(2),
+          pct,
+          slopePerDay,
+          isCharging: true,
+          isSolar: false,
+          isLowLightSolar: true,
           isUsbDirect: false,
           isBattery: true
         };
       } else {
-        // USB Charging (indoors / dark / night)
+        // Dark / night / no Lux sensor (cannot distinguish USB vs residual charge)
         return {
           hasData: true,
           hasBatt: true,
           source: "usb_charging",
-          sourceLabel: "🔌 USB Charging",
-          sourceSub: "Connected to 5V USB charger · Battery gaining charge",
-          pillLabel: `🔌 ${pct}% Charging`,
-          pillTitle: `USB Charging: ${pct}% (${volt.toFixed(2)}V)`,
-          label: `🔌 ${pct}% Charging (${volt.toFixed(2)}V)`,
-          shortLabel: `🔌 ${pct}% Chg`,
-          desc: "USB Charging Active",
+          sourceLabel: "⚡ Charging (USB / External)",
+          sourceSub: "Battery gaining charge · Dark/indoor (<50 Lux)",
+          pillLabel: `⚡ ${pct}% Charging`,
+          pillTitle: `Charging (USB / External): ${pct}% (${volt.toFixed(2)}V)`,
+          label: `⚡ ${pct}% Charging (${volt.toFixed(2)}V)`,
+          shortLabel: `⚡ ${pct}% Chg`,
+          desc: "Charging Active (USB / External)",
           color: "#2dd4bf", // Teal
           volt: volt.toFixed(2),
           pct,
           slopePerDay,
           isCharging: true,
           isSolar: false,
+          isLowLightSolar: false,
           isUsbDirect: false,
           isBattery: true
         };
