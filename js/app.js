@@ -9,6 +9,7 @@ class CocoScaleApp {
     this.stationData = {}; // { [id]: { rawSync, rows, analysis } }
     this.rainpointSync = null; // { ok, cached, message, payload }
     this.rainForecastSlots = []; // [{ from, to, predPct, mm, prob }]
+    this.radarHistory = []; // [{ ts, overheadEcho, nearbyEcho }] from ClimateSense radar_history
     this.deviceCloudMap = {}; // { [plotKey]: { intervalMin, powerMode, lcdMode, lastSeenAt, ... } }
     this.deviceTabExists = false;
     this.hwDraft = null;
@@ -61,7 +62,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=2.0.06").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.07").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -856,8 +857,22 @@ class CocoScaleApp {
     return this.config.stations.find((s) => s.id === this.selectedStationId) || this.config.stations[0];
   }
 
+  getRadarForTimestamp(tsMs) {
+    if (!Array.isArray(this.radarHistory) || this.radarHistory.length === 0) return null;
+    let best = null;
+    let bestDiff = 25 * 60000;
+    for (const item of this.radarHistory) {
+      const diff = Math.abs(Number(item.ts) - Number(tsMs));
+      if (diff <= bestDiff) {
+        bestDiff = diff;
+        best = item;
+      }
+    }
+    return best;
+  }
+
   /**
-   * Shared MH-RD Rain vs. Residual Night Wetness classifier (matches Farm Weather Station 1:1).
+   * Shared MH-RD Rain vs. Residual Night Wetness classifier (matches Farm Weather Station 1:1 with Doppler Radar gate).
    */
   computeRainStates(list) {
     const states = new Array(list.length).fill("dry");
@@ -870,23 +885,38 @@ class CocoScaleApp {
       const ts = Number(p.ms);
       const hr = new Date(ts).getHours();
       const isNightOrHumid = (hr >= 19 || hr < 9) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
+      const rdr = this.getRadarForTimestamp(ts);
+      const rdrClear = rdr && rdr.overheadEcho === "none" && rdr.nearbyEcho === "none";
+      const rdrActive = rdr && rdr.overheadEcho !== "none";
+      const rdrStrong = rdr && (rdr.overheadEcho === "moderate" || rdr.overheadEcho === "heavy");
+
       const jumpThresh = isNightOrHumid ? (prevRp !== null && prevRp >= 40 ? 12 : 10) : 5;
       const jumpedUp = prevRp === null
         ? rp >= 35
         : (rp - prevRp >= jumpThresh) || (prevRp <= 10 && rp >= (isNightOrHumid ? 35 : 25));
-      if (jumpedUp) lastJumpTs = ts;
+      if (jumpedUp || rdrActive) lastJumpTs = ts;
 
       let state = "dry";
       if (rp <= 5) {
         state = "dry";
+      } else if (rdrClear && rp <= 95) {
+        state = rp < 25 ? "mist" : "residual";
       } else if (rp < 25) {
-        state = (rp >= 20 && prevRp !== null && rp - prevRp >= jumpThresh) ? "active" : "mist";
+        state = (rp >= 20 && prevRp !== null && rp - prevRp >= jumpThresh) || (rdrStrong && rp >= 15) ? "active" : "mist";
+      } else if (rdrStrong || (rdrActive && rp >= 35)) {
+        state = "active";
       } else if (jumpedUp || (ts - lastJumpTs) <= 45 * 60000 || (hr >= 9 && hr < 19 && rp >= 30 && (prevRp === null || rp >= prevRp - 2))) {
         state = "active";
       } else if (isNightOrHumid || rp <= 30) {
         state = rp <= 30 && (prevRp === null || rp - prevRp < 5) ? "mist" : "residual";
       } else {
         state = "active";
+      }
+      // Final Doppler Radar Gate: verify radar overhead before showing active rain overlay
+      if (state === "active" && rdr && rdr.overheadEcho === "none") {
+        if (rdr.nearbyEcho === "none" || rp < 55) {
+          state = rp < 25 ? "mist" : "residual";
+        }
       }
       states[i] = state;
       prevRp = rp;
@@ -924,6 +954,10 @@ class CocoScaleApp {
 
     const fcRainTask = RainpointService.fetchRainForecast().then((slots) => {
       if (Array.isArray(slots)) this.rainForecastSlots = slots;
+    });
+
+    const radarTask = RainpointService.fetchRadarHistory().then((items) => {
+      if (Array.isArray(items)) this.radarHistory = items;
     });
 
     const selSheetId = this.getSelectedStation()?.sheetSource?.spreadsheetId || this.config.defaultSpreadsheetId;
@@ -972,7 +1006,7 @@ class CocoScaleApp {
       return false;
     });
 
-    await Promise.all([...sheetTasks, rpTask, fcRainTask, devCfgTask, ...sheetCalTasks]);
+    await Promise.all([...sheetTasks, rpTask, fcRainTask, radarTask, devCfgTask, ...sheetCalTasks]);
 
     // Sync Graph settings (Y-Axis range, Light/Temp, Mode, Timeframe) from cloud / Google Sheet BagCalibration
     const activeSt = this.getSelectedStation();

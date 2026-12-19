@@ -7,7 +7,20 @@
 class RainpointService {
   static WEATHER_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/weather_devices/weather-01.json";
   static WEATHER_CONFIG_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/weather_config/weather-01.json";
+  static RADAR_HISTORY_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/radar_history.json";
   static WEATHER_SHEET_EXEC_URL = "https://script.google.com/macros/s/AKfycbzjwD6LuNSgaC4mDKymHxUg6Ieb14AVkFbJnIxixVzbIAhshHhNFBUpVMl_5tyZ5Sgo/exec";
+
+  static async fetchRadarHistory() {
+    try {
+      const res = await fetch(`${RainpointService.RADAR_HISTORY_RTDB_URL}?_cb=${Date.now()}`, { cache: "no-store", credentials: "omit" });
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!data || typeof data !== "object") return [];
+      return Object.values(data).filter((item) => item && Number.isFinite(Number(item.ts)));
+    } catch (_) {
+      return [];
+    }
+  }
 
   static mmToRainPct(mm) {
     if (mm === null || mm === undefined || Number.isNaN(Number(mm))) return 0;
