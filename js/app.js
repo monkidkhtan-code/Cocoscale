@@ -61,7 +61,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=2.0.05").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.06").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -869,19 +869,22 @@ class CocoScaleApp {
       const rp = Math.max(0, Math.min(100, Number(p.rainPct)));
       const ts = Number(p.ms);
       const hr = new Date(ts).getHours();
-      const isNightOrHumid = (hr >= 19 || hr < 6) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
-      const jumpedUp = prevRp === null ? rp >= 25 : (rp > prevRp && rp >= 25) || (rp - prevRp >= 4) || (prevRp <= 10 && rp >= 25);
-      if (jumpedUp || rp >= 75) lastJumpTs = ts;
+      const isNightOrHumid = (hr >= 19 || hr < 9) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
+      const jumpThresh = isNightOrHumid ? (prevRp !== null && prevRp >= 40 ? 12 : 10) : 5;
+      const jumpedUp = prevRp === null
+        ? rp >= 35
+        : (rp - prevRp >= jumpThresh) || (prevRp <= 10 && rp >= (isNightOrHumid ? 35 : 25));
+      if (jumpedUp) lastJumpTs = ts;
 
       let state = "dry";
       if (rp <= 5) {
         state = "dry";
       } else if (rp < 25) {
-        state = (prevRp !== null && rp - prevRp >= 5) ? "active" : "mist";
-      } else if (rp >= 75 || jumpedUp || (ts - lastJumpTs) <= 35 * 60000 || (hr >= 6 && hr < 19 && rp > 30 && (prevRp === null || rp >= prevRp - 2)) || (hr >= 9 && hr < 19 && rp >= 25)) {
+        state = (rp >= 20 && prevRp !== null && rp - prevRp >= jumpThresh) ? "active" : "mist";
+      } else if (jumpedUp || (ts - lastJumpTs) <= 45 * 60000 || (hr >= 9 && hr < 19 && rp >= 30 && (prevRp === null || rp >= prevRp - 2))) {
         state = "active";
-      } else if (isNightOrHumid) {
-        state = "residual";
+      } else if (isNightOrHumid || rp <= 30) {
+        state = rp <= 30 && (prevRp === null || rp - prevRp < 5) ? "mist" : "residual";
       } else {
         state = "active";
       }
@@ -2449,6 +2452,17 @@ class CocoScaleApp {
           yAxisID: "yLux",
           order: 3
         });
+      }
+    }
+
+    // Extend X-axis to cover ClimateSense +5h forecast rain bands when active
+    if (this.showRainOverlay && !this.chartSelectedDay && Array.isArray(this.rainForecastSlots)) {
+      const latestObsMs = rpFiltered.length ? rpFiltered[rpFiltered.length - 1].ms : Date.now();
+      const maxFcAxisMs = Math.max(anchorMs, latestObsMs) + 5.2 * 3600 * 1000;
+      for (const sl of this.rainForecastSlots) {
+        if (sl.predPct >= 25 && Number.isFinite(sl.to) && sl.to > latestObsMs && sl.to <= maxFcAxisMs) {
+          allX.push(sl.to);
+        }
       }
     }
 
