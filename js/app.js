@@ -62,7 +62,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=2.0.07").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.08").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -2652,7 +2652,7 @@ class CocoScaleApp {
         const { ctx: c, chartArea, scales: { x } } = chart;
         if (!chartArea || !x || !Number.isFinite(x.min) || !Number.isFinite(x.max) || x.max <= x.min) return;
 
-        // Build contiguous active rain intervals matching Weather Station (state === "active" && rainPct >= 25)
+        // Build contiguous active rain intervals matching ClimateSense 1:1 (break immediately on non-active points)
         const rainStates = this.computeRainStates(rpFiltered);
         const bands = [];
         let cur = null;
@@ -2664,11 +2664,11 @@ class CocoScaleApp {
             continue;
           }
           const halfStep = 5 * 60 * 1000;
-          const prevGap = i > 0 ? Math.min(15 * 60 * 1000, Math.max(halfStep, (p.ms - rpFiltered[i - 1].ms) / 2)) : halfStep;
-          const nextGap = i + 1 < rpFiltered.length ? Math.min(15 * 60 * 1000, Math.max(halfStep, (rpFiltered[i + 1].ms - p.ms) / 2)) : halfStep;
+          const prevGap = i > 0 ? Math.min(15 * 60 * 1000, (p.ms - rpFiltered[i - 1].ms) / 2) : halfStep;
+          const nextGap = i + 1 < rpFiltered.length ? Math.min(15 * 60 * 1000, (rpFiltered[i + 1].ms - p.ms) / 2) : halfStep;
           const from = p.ms - prevGap;
           const to = p.ms + nextGap;
-          if (!cur || from > cur.to + 15 * 60 * 1000) {
+          if (!cur || from > cur.to + 2 * 60 * 1000) {
             if (cur) bands.push(cur);
             cur = { from, to, peakPct: pct };
           } else {

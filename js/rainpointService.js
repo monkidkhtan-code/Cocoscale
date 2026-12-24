@@ -8,15 +8,30 @@ class RainpointService {
   static WEATHER_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/weather_devices/weather-01.json";
   static WEATHER_CONFIG_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/weather_config/weather-01.json";
   static RADAR_HISTORY_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/radar_history.json";
+  static RADAR_LIVE_RTDB_URL = "https://kh-agrifarm-default-rtdb.asia-southeast1.firebasedatabase.app/radar_live/weather-01.json";
   static WEATHER_SHEET_EXEC_URL = "https://script.google.com/macros/s/AKfycbzjwD6LuNSgaC4mDKymHxUg6Ieb14AVkFbJnIxixVzbIAhshHhNFBUpVMl_5tyZ5Sgo/exec";
 
   static async fetchRadarHistory() {
     try {
-      const res = await fetch(`${RainpointService.RADAR_HISTORY_RTDB_URL}?_cb=${Date.now()}`, { cache: "no-store", credentials: "omit" });
-      if (!res.ok) return [];
-      const data = await res.json();
-      if (!data || typeof data !== "object") return [];
-      return Object.values(data).filter((item) => item && Number.isFinite(Number(item.ts)));
+      const cb = Date.now();
+      const [histRes, liveRes] = await Promise.allSettled([
+        fetch(`${RainpointService.RADAR_HISTORY_RTDB_URL}?_cb=${cb}`, { cache: "no-store", credentials: "omit" }),
+        fetch(`${RainpointService.RADAR_LIVE_RTDB_URL}?_cb=${cb}`, { cache: "no-store", credentials: "omit" })
+      ]);
+      const items = [];
+      if (histRes.status === "fulfilled" && histRes.value.ok) {
+        const data = await histRes.value.json();
+        if (data && typeof data === "object") {
+          for (const item of Object.values(data)) {
+            if (item && Number.isFinite(Number(item.ts))) items.push(item);
+          }
+        }
+      }
+      if (liveRes.status === "fulfilled" && liveRes.value.ok) {
+        const live = await liveRes.value.json();
+        if (live && Number.isFinite(Number(live.ts))) items.push(live);
+      }
+      return items;
     } catch (_) {
       return [];
     }
