@@ -62,7 +62,7 @@ class CocoScaleApp {
   async init() {
     if (window.lucide) window.lucide.createIcons();
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js?v=2.0.08").then((reg) => {
+      navigator.serviceWorker.register("./sw.js?v=2.0.09").then((reg) => {
         reg.update();
         reg.addEventListener("updatefound", () => {
           const installingWorker = reg.installing;
@@ -886,9 +886,10 @@ class CocoScaleApp {
       const hr = new Date(ts).getHours();
       const isNightOrHumid = (hr >= 19 || hr < 9) || (p.humidity !== null && p.humidity !== undefined && Number(p.humidity) >= 82);
       const rdr = this.getRadarForTimestamp(ts);
+      const rdrDbz = rdr ? Number(rdr.overheadDbz ?? rdr.maxDbz ?? 24) : 0;
       const rdrClear = rdr && rdr.overheadEcho === "none" && rdr.nearbyEcho === "none";
-      const rdrActive = rdr && rdr.overheadEcho !== "none";
-      const rdrStrong = rdr && (rdr.overheadEcho === "moderate" || rdr.overheadEcho === "heavy");
+      const rdrActive = rdr && rdr.overheadEcho !== "none" && rdrDbz >= 24;
+      const rdrStrong = rdr && (rdr.overheadEcho === "moderate" || rdr.overheadEcho === "heavy") && rdrDbz >= 24;
 
       const jumpThresh = isNightOrHumid ? (prevRp !== null && prevRp >= 40 ? 12 : 10) : 5;
       const jumpedUp = prevRp === null
